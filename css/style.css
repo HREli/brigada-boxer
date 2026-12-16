@@ -907,23 +907,46 @@ html.na-portaria .topbar, html.na-portaria .container { display: none !important
 .retorno-opcoes .ret-np { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-weight: 600; }
 .retorno-opcoes .ret-np input { width: auto; }
 
-/* Plano de Ação na Reunião Geral (lista única) */
-.pa-linha { display:grid; grid-template-columns:30px 1.4fr 1.3fr 1fr 1.25fr; gap:12px; align-items:start; border:1px solid var(--border); border-left:4px solid #3b82f6; border-radius:10px; padding:12px; margin:8px 0; background:#fff; }
-.pa-linha.pa-atr { border-left-color:#ef4444; } .pa-linha.pa-ok { border-left-color:#22c55e; background:#f6fef9; } .pa-linha.pa-pen { border-left-color:#f59e0b; }
-.pa-linha .assunto-num { margin-top:2px; }
-.pa-acao { font-size:.9rem; line-height:1.4; }
-.pa-tag { font-size:.68rem; font-weight:700; border-radius:5px; padding:1px 6px; white-space:nowrap; }
-.pa-tag.tl { background:#fde8e8; color:#8f0505; } .pa-tag.tg { background:#e0f2fe; color:#075985; } .pa-tag.tm { background:#eceef1; color:#4b5563; }
-.pa-lbl { display:block; font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); margin-bottom:2px; }
-.pa-sit { width:100%; min-height:52px; resize:vertical; font-size:.85rem; }
-.pa-prazo { font-size:.85rem; } .pa-prazo input { width:auto; padding:4px 8px; font-size:.82rem; }
-.pa-info { margin-top:4px; color:var(--text-muted); }
-.pa-orig { background:#eef2f7; border-radius:6px; padding:2px 6px; display:inline-block; }
-.pa-delay { color:#b91c1c; font-weight:700; }
-.pa-sts { display:flex; flex-wrap:wrap; gap:5px; }
-.pa-st { border:1px solid var(--border); background:#fff; border-radius:99px; padding:5px 10px; font:inherit; font-size:.76rem; font-weight:700; color:#4b5563; cursor:pointer; }
-.pa-st.on[data-st="Pendente"] { background:#fef3c7; border-color:#f59e0b; color:#92400e; }
-.pa-st.on[data-st="Em andamento"] { background:#dbeafe; border-color:#3b82f6; color:#1d4ed8; }
-.pa-st.on[data-st="Concluída"] { background:#dcfce7; border-color:#22c55e; color:#15803d; }
-.pa-atrasada { background:#fee2e2; color:#b91c1c; border:1px solid #ef4444; border-radius:99px; padding:5px 10px; font-size:.76rem; font-weight:800; }
-@media (max-width:900px){ .pa-linha { grid-template-columns:30px 1fr; } .pa-linha > .pa-col { grid-column:2; } }
+/* Plano de Ação na Reunião Geral: tabela, uma ação por linha */
+.pa-wrap { overflow-x: auto; }
+.pa-tab { width: 100%; min-width: 860px; border-collapse: collapse; font-size: .86rem; table-layout: fixed; }
+.pa-tab th { font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: #9ca3af; text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.pa-tab td { padding: 9px 10px; border-bottom: 1px solid #f0f1f3; vertical-align: middle; }
+.pa-tab tr.pa-linha:hover td { background: #fafafa; }
+.pa-grp td { border-bottom: 0 !important; padding: 16px 0 4px !important; }
+.pa-grp-t { font-size: .7rem; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #6b7280; }
+.pa-grp-t.red { color: #b91c1c; }
+.pa-grp-n { background: #eef0f3; color: #374151; border-radius: 99px; padding: 1px 8px; margin-left: 4px; }
+.pa-grp-t.red .pa-grp-n { background: #fee2e2; color: #b91c1c; }
+.pa-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; margin-right: 8px; vertical-align: middle; }
+.pa-linha.pa-pen .pa-dot { background: #f59e0b; } .pa-linha.pa-atr .pa-dot { background: #ef4444; } .pa-linha.pa-ok .pa-dot { background: #22c55e; }
+.pa-desc { font-weight: 600; color: #1f2937; }
+.pa-linha.pa-ok .pa-desc { text-decoration: line-through; color: #9ca3af; }
+.pa-linha.pa-ok td { color: #9ca3af; }
+.pa-tag { font-size: .66rem; font-weight: 600; color: #6b7280; background: #f3f4f6; border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+.pa-resp { color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-sit { width: 100%; border: 1px solid transparent !important; background: #f7f8fa !important; border-radius: 8px; padding: 7px 10px !important; font-size: .82rem !important; box-sizing: border-box; }
+.pa-sit:focus { border-color: #cbd5e1 !important; background: #fff !important; }
+.pa-prazo { font-size: .82rem; }
+.pa-data { font-weight: 600; white-space: nowrap; } .pa-late { color: #b91c1c; }
+.pa-obs { font-size: .74rem; color: #6b7280; }
+.pa-delay { color: #b91c1c; }
+.pa-remarcar { font-size: .74rem; color: #2563eb; text-decoration: none; white-space: nowrap; }
+.pa-np { display: block; margin-top: 4px; width: auto !important; padding: 3px 6px !important; font-size: .78rem !important; }
+.pa-st { appearance: none; -webkit-appearance: none; border: 0 !important; border-radius: 99px !important; font-size: .76rem !important; font-weight: 600; padding: 5px 26px 5px 11px !important; width: auto !important; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23666'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 10px center !important; }
+.pa-st.p { background-color: #fef3c7 !important; color: #92400e; } .pa-st.a { background-color: #dbeafe !important; color: #1d4ed8; }
+.pa-st.c { background-color: #dcfce7 !important; color: #15803d; } .pa-st.l { background-color: #fee2e2 !important; color: #b91c1c; }
+
+/* Outros assuntos: uma linha por assunto */
+.assunto-novo { border: 0; border-bottom: 1px solid #f0f1f3; border-radius: 0; padding: 8px 0; margin: 0; }
+.as-linha { display: grid; grid-template-columns: 26px minmax(0, 1fr) 150px 180px 140px 32px; gap: 10px; align-items: start; }
+.as-linha .assunto-num { margin-top: 6px; }
+.as-linha.acao-row { border: 0; background: none; padding: 0; margin: 0; box-shadow: none; border-radius: 0; }
+.as-linha .as-titulo { min-height: 38px; resize: none; overflow: hidden; background: #f7f8fa; border-color: transparent; font-size: .86rem; line-height: 1.4; }
+.as-linha .as-titulo:focus { background: #fff; border-color: #cbd5e1; }
+.as-linha select, .as-linha input { font-size: .84rem; }
+.as-resp.vazio { color: #9ca3af; }
+.btn-as-remover { border: 0; background: transparent; color: #9ca3af; font-size: 1rem; cursor: pointer; padding: 8px 4px; }
+.btn-as-remover:hover { color: #b91c1c; }
+@media (max-width: 900px) { .as-linha { grid-template-columns: 26px 1fr 1fr; } .as-linha .as-titulo { grid-column: 2 / 4; } .as-linha .as-tema { grid-column: 2; } .as-linha .as-resp { grid-column: 3; } .as-linha .as-prazo { grid-column: 2; } }

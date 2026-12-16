@@ -65,6 +65,7 @@ async function carregarBrigadistas() {
   if (error) return console.error(error);
   brigadistasAtivos = data || [];
   document.getElementById("lista-brigadistas").innerHTML = brigadistasAtivos.map((b) => `<option value="${escHtml(b.nome)}"></option>`).join("");
+  document.querySelectorAll(".as-resp").forEach((sel) => preencherResp(sel, sel.value || sel.dataset.valor));
   presencaNova = {};
   convidados().forEach((b) => (presencaNova[b.id] = { presente: true, justificativa: "" }));
   if (MODO_REUNIAO && rascunho && rascunho.presenca)
@@ -160,8 +161,9 @@ function coletarAcoes() {
     const encaminhamento = TIPO === "Lideres" ? row.querySelector(".acao-encaminhamento").value : null;
     const card = row.closest(".assunto");
     const tema = card ? temaDoAssunto(card) : row.querySelector(".acao-tema").value || "Outros";
-    const rotulo = card ? `Ação do assunto ${card.querySelector(".assunto-num").textContent}` : `Item ${i + 1}`;
+    const rotulo = card && card.classList.contains("assunto-novo") ? `Assunto ${card.querySelector(".assunto-num").textContent}` : card ? `Ação do assunto ${card.querySelector(".assunto-num").textContent}` : `Item ${i + 1}`;
     if (!descricao && !responsavel && !prazo) return;
+    if (row.dataset.opcional && !responsavel && !prazo) return; // outros assuntos: só registro na ATA
     if (!descricao) return erros.push(`${rotulo}: falta a descrição.`);
     if (encaminhamento !== "Pauta Geral" && (!responsavel || !prazo)) return erros.push(`${rotulo}: informe responsável e prazo.`);
     itens.push({ descricao, responsavel: responsavel || null, prazo: prazo || null, encaminhamento, tema, pautaId: row.dataset.pautaId || null, row });
@@ -226,8 +228,7 @@ const difDias = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "
 function dadosRetorno() {
   const out = {};
   document.querySelectorAll("#retorno-plano .pa-linha").forEach((c) => {
-    const on = c.querySelector(".pa-st.on");
-    out[c.dataset.retId] = { sit: c.querySelector(".pa-sit").value, st: on ? on.dataset.st : "", np: c.querySelector(".pa-np").value };
+    out[c.dataset.retId] = { sit: c.querySelector(".pa-sit").value, st: c.querySelector(".pa-st").value, np: c.querySelector(".pa-np").value };
   });
   return out;
 }
@@ -256,67 +257,98 @@ function origemAcao(a) {
   return { cls: "tm", txt: "Plano de Ação" };
 }
 
+const ddmm = (iso) => (iso ? formatarDataBR(iso).slice(0, 5) : "");
+const maisDias = (n) => `<b class="pa-delay">${n >= 0 ? "+" : ""}${n} dias</b>`;
+
+// Texto da coluna Prazo
 function infoPrazo(a, r, dataReuniao) {
   const orig = a.prazo_original || a.prazo;
   if (r.st === "Concluída") {
     const atraso = a.prazo && dataReuniao > a.prazo ? difDias(a.prazo, dataReuniao) : 0;
-    return `Concluída em ${formatarDataBR(dataReuniao)}${atraso ? ` · <span class="pa-delay">+${atraso} dias</span>` : " · no prazo"}`;
+    return `<span class="pa-data">${ddmm(a.prazo) || "—"}</span> <span class="pa-obs">concluída${atraso ? " · " + maisDias(atraso) : " no prazo"}</span>`;
   }
-  if (!a.prazo) return r.np ? `Novo prazo definido: ${formatarDataBR(r.np)}` : "Sem prazo · defina um novo prazo";
-  if (r.np && r.np !== a.prazo) return `<span class="pa-orig">original ${formatarDataBR(orig).slice(0, 5)} → novo ${formatarDataBR(r.np).slice(0, 5)} · <span class="pa-delay">${difDias(orig, r.np) >= 0 ? "+" : ""}${difDias(orig, r.np)} dias</span></span>`;
-  if (a.prazo_original && a.prazo_original !== a.prazo) return `<span class="pa-orig">original ${formatarDataBR(a.prazo_original).slice(0, 5)} → atual ${formatarDataBR(a.prazo).slice(0, 5)} · <span class="pa-delay">+${difDias(a.prazo_original, a.prazo)} dias</span></span>`;
-  const f = difDias(dataReuniao, a.prazo);
-  return f >= 0 ? `Em dia · ${f === 0 ? "vence hoje" : `faltam ${f} dia(s)`}` : `<span class="pa-delay">Venceu há ${-f} dia(s)</span>`;
+  const vale = r.np || a.prazo;
+  if (!vale) return `<span class="pa-obs">sem prazo</span>`;
+  const atrasada = vale < dataReuniao;
+  let h = `<span class="pa-data${atrasada ? " pa-late" : ""}">${ddmm(vale)}${atrasada ? " · atrasada" : ""}</span>`;
+  if (orig && orig !== vale) h += ` <span class="pa-obs">orig. ${ddmm(orig)} · ${maisDias(difDias(orig, vale))}</span>`;
+  return h;
 }
 
 function renderRetorno() {
   const box = document.getElementById("retorno-box");
   const cont = document.getElementById("retorno-plano");
   if (!box || !cont) return;
-  const atuais = cont.children.length ? dadosRetorno() : {};
+  const atuais = cont.querySelector(".pa-linha") ? dadosRetorno() : {};
   const salvos = (rascunho && rascunho.retorno) || {};
   const lista = retornoVisiveis();
   const dataReuniao = document.getElementById("ata-data").value || hojeISOLocal();
+  const mes = new Date(dataReuniao + "T00:00:00").toLocaleDateString("pt-BR", { month: "long" });
   box.style.display = lista.length ? "" : "none";
-  cont.innerHTML = "";
-  lista.forEach((a) => {
-    const r = atuais[a.id] ? atuais[a.id] : normalizarRet(salvos[a.id], a);
-    const o = origemAcao(a);
-    const linha = document.createElement("div");
-    linha.className = "pa-linha";
-    linha.dataset.retId = a.id;
-    linha.innerHTML = `<span class="assunto-num"></span>
-      <div class="pa-acao"><span class="pa-tag ${o.cls}">${escHtml(o.txt)}</span> <b>${escHtml(a.descricao)}</b>
-        <div class="small text-muted">Responsável: ${escHtml(a.responsavel || "a definir")}</div></div>
-      <div class="pa-col"><label class="pa-lbl">Situação</label><textarea class="pa-sit" rows="2" placeholder="O que está acontecendo…">${escHtml(r.sit || "")}</textarea></div>
-      <div class="pa-col pa-prazo"><label class="pa-lbl">Prazo</label><div><b>${formatarDataBR(a.prazo)}</b></div>
-        <label class="pa-lbl" style="margin-top:4px;">Novo prazo</label><input type="date" class="pa-np" value="${escHtml(r.np || "")}" />
-        <div class="pa-info small"></div></div>
-      <div class="pa-col"><label class="pa-lbl">Status</label><div class="pa-sts">${ST_ACAO.map((st) => `<button type="button" class="pa-st" data-st="${st}">${st === "Concluída" ? "✓ " : ""}${st}</button>`).join("")}<span class="pa-atrasada">● Atrasada</span></div></div>`;
-    const atualizar = () => {
-      const on = linha.querySelector(".pa-st.on");
-      const st = on ? on.dataset.st : "";
-      const np = linha.querySelector(".pa-np");
-      np.disabled = st === "Concluída";
-      if (st === "Concluída") np.value = "";
-      const prazoVale = np.value || a.prazo;
-      const atrasada = st !== "Concluída" && !!prazoVale && prazoVale < dataReuniao;
-      linha.querySelector(".pa-atrasada").style.display = atrasada ? "" : "none";
-      linha.className = "pa-linha " + (st === "Concluída" ? "pa-ok" : atrasada ? "pa-atr" : st === "Pendente" ? "pa-pen" : "pa-and");
-      linha.querySelector(".pa-info").innerHTML = infoPrazo(a, { st, np: np.value }, dataReuniao);
-    };
-    linha.querySelectorAll(".pa-st").forEach((b) => {
-      b.classList.toggle("on", b.dataset.st === r.st);
-      b.addEventListener("click", () => {
-        linha.querySelectorAll(".pa-st").forEach((x) => x.classList.toggle("on", x === b));
+  const grupoDe = (a) => (!a.prazo ? "sem" : a.prazo < dataReuniao ? "atr" : "mes");
+  const grupos = [
+    ["atr", "Atrasadas", "red"],
+    ["sem", "Sem prazo", ""],
+    ["mes", "Vencem em " + mes, ""],
+  ];
+  cont.innerHTML = `<div class="pa-wrap"><table class="pa-tab">
+    <colgroup><col style="width:30%"><col style="width:12%"><col style="width:23%"><col style="width:21%"><col style="width:14%"></colgroup>
+    <thead><tr><th>Ação</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Status</th></tr></thead><tbody></tbody></table></div>`;
+  const tbody = cont.querySelector("tbody");
+  grupos.forEach(([g, titulo, cls]) => {
+    const itens = lista.filter((a) => grupoDe(a) === g);
+    if (!itens.length) return;
+    const gr = document.createElement("tr");
+    gr.className = "pa-grp";
+    gr.innerHTML = `<td colspan="5"><span class="pa-grp-t ${cls}">${escHtml(titulo)} <span class="pa-grp-n">${itens.length}</span></span></td>`;
+    tbody.appendChild(gr);
+    itens.forEach((a) => {
+      const r = atuais[a.id] ? atuais[a.id] : normalizarRet(salvos[a.id], a);
+      const o = origemAcao(a);
+      const tr = document.createElement("tr");
+      tr.className = "pa-linha";
+      tr.dataset.retId = a.id;
+      tr.innerHTML = `<td class="pa-acao"><span class="pa-dot"></span><span class="pa-desc">${escHtml(a.descricao)}</span> <span class="pa-tag">${escHtml(o.txt)}</span></td>
+        <td class="pa-resp">${escHtml(a.responsavel || "a definir")}</td>
+        <td><input type="text" class="pa-sit" placeholder="Situação…" value="${escHtml(r.sit || "")}" /></td>
+        <td class="pa-prazo"><span class="pa-info"></span> <a href="#" class="pa-remarcar">${a.prazo ? "remarcar" : "definir prazo"}</a>
+          <input type="date" class="pa-np" value="${escHtml(r.np || "")}" title="Novo prazo" /></td>
+        <td><select class="pa-st">${ST_ACAO.map((st) => `<option${st === r.st ? " selected" : ""}>${st}</option>`).join("")}</select></td>`;
+      const np = tr.querySelector(".pa-np");
+      const link = tr.querySelector(".pa-remarcar");
+      const st = tr.querySelector(".pa-st");
+      if (!r.np) np.style.display = "none";
+      const atualizar = () => {
+        const v = st.value;
+        if (v === "Concluída") np.value = "";
+        const prazoVale = np.value || a.prazo;
+        const atrasada = v !== "Concluída" && !!prazoVale && prazoVale < dataReuniao;
+        tr.classList.toggle("pa-ok", v === "Concluída");
+        tr.classList.toggle("pa-atr", atrasada);
+        tr.classList.toggle("pa-pen", !atrasada && v === "Pendente");
+        st.className = "pa-st " + (v === "Concluída" ? "c" : atrasada ? "l" : v === "Pendente" ? "p" : "a");
+        np.style.display = v !== "Concluída" && (np.value || np.dataset.aberto) ? "" : "none";
+        link.style.display = v === "Concluída" || np.style.display === "" ? "none" : "";
+        tr.querySelector(".pa-info").innerHTML = infoPrazo(a, { st: v, np: np.value }, dataReuniao);
+      };
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        np.dataset.aberto = "1";
+        atualizar();
+        np.focus();
+        try { np.showPicker(); } catch (er) {}
+      });
+      st.addEventListener("change", () => {
         atualizar();
         salvarRascunhoDepois();
       });
+      np.addEventListener("change", () => {
+        atualizar();
+        salvarRascunhoDepois();
+      });
+      tbody.appendChild(tr);
+      atualizar();
     });
-    linha.querySelector(".pa-np").addEventListener("change", atualizar);
-    cont.appendChild(linha);
-    atualizar();
-    autoAltura(linha.querySelector(".pa-sit"));
   });
   renumerar();
 }
@@ -897,7 +929,7 @@ function iniciarModoReuniao() {
   });
   const tab = document.getElementById("tab-nova");
   tab.addEventListener("input", (e) => {
-    if (e.target.tagName === "TEXTAREA") autoAltura(e.target);
+    if (e.target.tagName === "TEXTAREA" && !e.target.classList.contains("as-titulo")) autoAltura(e.target);
     salvarRascunhoDepois();
   });
   tab.addEventListener("change", salvarRascunhoDepois);
@@ -1005,30 +1037,57 @@ function adicionarAcaoNoAssunto(card, a = {}) {
   return row;
 }
 
+// Lista suspensa de responsáveis: todos os brigadistas ativos
+function preencherResp(sel, valor) {
+  const nomes = brigadistasAtivos.map((b) => b.nome);
+  if (valor && !nomes.includes(valor)) nomes.unshift(valor);
+  sel.innerHTML = `<option value="">Sem responsável</option>` + nomes.map((n) => `<option${n === valor ? " selected" : ""}>${escHtml(n)}</option>`).join("");
+  sel.classList.toggle("vazio", !sel.value);
+}
+
 function adicionarAssuntoNovo(r = {}) {
+  // registros antigos tinham discussão/decisão/ações separadas: junta tudo no assunto
+  let titulo = r.titulo || "";
+  const extra = [r.disc, r.dec].filter((x) => x && x.trim()).join(" — ");
+  if (extra) titulo = titulo ? `${titulo} — ${extra}` : extra;
+  const a0 = (r.acoes || [])[0] || {};
+  const resp = r.resp !== undefined ? r.resp : a0.r || "";
+  const prazo = r.prazo !== undefined ? r.prazo : a0.p || "";
   const card = document.createElement("div");
   card.className = "assunto assunto-novo";
-  card.innerHTML = `<div class="assunto-cab">
+  card.innerHTML = `<div class="as-linha acao-row" data-opcional="1"${r.acaoId || a0.id ? ` data-acao-id="${escHtml(r.acaoId || a0.id)}"` : ""}>
       <span class="assunto-num"></span>
-      <div class="assunto-titulo row" style="gap:8px;">
-        <input type="text" class="as-titulo" placeholder="Qual é o assunto?" value="${escHtml(r.titulo || "")}" style="flex:2; min-width:200px;" />
-        <select class="as-tema" style="flex:1; min-width:170px;">${opcoesTema(r.tema || "Outros")}</select>
-      </div>
-      <button type="button" class="btn btn-secondary btn-as-remover" title="Remover este assunto">✕</button>
-    </div>
-    ${corpoAssunto(r)}`;
+      <textarea class="as-titulo acao-descricao" rows="1" placeholder="Qual é o assunto? (o que foi falado e decidido)">${escHtml(titulo)}</textarea>
+      <select class="as-tema">${opcoesTema(r.tema || "Outros")}</select>
+      <select class="as-resp acao-responsavel" title="Responsável"></select>
+      <input type="date" class="as-prazo acao-prazo" value="${escHtml(prazo)}" title="Prazo" />
+      <button type="button" class="btn-as-remover" title="Remover este assunto">✕</button>
+    </div>`;
   document.getElementById("novos-assuntos").appendChild(card);
-  ligarAssunto(card, r, () => card.querySelector(".as-titulo").value.trim());
+  const sel = card.querySelector(".as-resp");
+  sel.dataset.valor = resp;
+  preencherResp(sel, resp);
+  sel.addEventListener("change", () => sel.classList.toggle("vazio", !sel.value));
+  const ta = card.querySelector(".as-titulo");
+  const ajustar = () => {
+    ta.style.height = "auto";
+    ta.style.height = ta.scrollHeight + 2 + "px";
+  };
+  ta.addEventListener("input", ajustar);
+  setTimeout(ajustar);
   card.querySelector(".btn-as-remover").addEventListener("click", () => {
-    const d = dadosAssunto(card);
-    const temTexto = card.querySelector(".as-titulo").value.trim() || d.disc.trim() || d.dec.trim() || d.acoes.length;
-    if (temTexto && !confirm("Remover este assunto e o que foi escrito nele?")) return;
+    if (ta.value.trim() && !confirm("Remover este assunto e o que foi escrito nele?")) return;
     card.remove();
     renumerar();
     salvarRascunhoDepois();
   });
   renumerar();
   return card;
+}
+
+function dadosNovo(c) {
+  const row = c.querySelector(".as-linha");
+  return { titulo: c.querySelector(".as-titulo").value, tema: c.querySelector(".as-tema").value, resp: c.querySelector(".as-resp").value, prazo: c.querySelector(".as-prazo").value, acaoId: row.dataset.acaoId || undefined };
 }
 
 function temaDoAssunto(card) {
@@ -1039,25 +1098,25 @@ function temaDoAssunto(card) {
 function renumerar() {
   let n = 0;
   document.querySelectorAll("#tab-nova .assunto, #tab-nova .pa-linha").forEach((c) => {
-    c.querySelector(".assunto-num").textContent = c.classList.contains("nao-tratado") ? "–" : ++n;
+    const el = c.querySelector(".assunto-num");
+    const t = c.classList.contains("nao-tratado") ? "–" : ++n;
+    if (el) el.textContent = t;
   });
 }
 
 function dadosAssunto(c) {
+  const v = (sel) => (c.querySelector(sel) ? c.querySelector(sel).value : "");
   return {
-    disc: c.querySelector(".as-disc").value,
-    dec: c.querySelector(".as-dec").value,
+    disc: v(".as-disc"),
+    dec: v(".as-dec"),
     acoes: [...c.querySelectorAll(".acao-row")]
       .map((r) => ({ id: r.dataset.acaoId || undefined, d: r.querySelector(".acao-descricao").value, r: r.querySelector(".acao-responsavel").value, p: r.querySelector(".acao-prazo").value }))
-      .filter((a) => a.d || a.r || a.p),
+      .filter((a) => a.r || a.p || (a.d && !c.classList.contains("assunto-novo"))),
   };
 }
 
 function assuntosNovosPreenchidos() {
-  return [...document.querySelectorAll("#novos-assuntos .assunto")].filter((c) => {
-    const d = dadosAssunto(c);
-    return c.querySelector(".as-titulo").value.trim() || d.disc.trim() || d.dec.trim() || d.acoes.length;
-  });
+  return [...document.querySelectorAll("#novos-assuntos .assunto")].filter((c) => c.querySelector(".as-titulo").value.trim() || c.querySelector(".as-resp").value || c.querySelector(".as-prazo").value);
 }
 
 function temRegistro() {
@@ -1109,7 +1168,14 @@ function montarConteudoAta() {
   if (novos.length)
     partes.push(
       "OUTROS ASSUNTOS\n\n" +
-        novos.map((c) => bloco(++n, `${c.querySelector(".as-titulo").value.trim() || "Assunto"} [${temaDoAssunto(c)}]`, c)).join("\n\n")
+        novos
+          .map((c) => {
+            const d = dadosNovo(c);
+            let t = `${++n}. ${recuo(d.titulo || "Assunto")} [${d.tema || "Outros"}]`;
+            if (d.resp || d.prazo) t += `\n   • Ação: responsável ${d.resp || "a definir"}${d.prazo ? ", prazo " + formatarDataBR(d.prazo) : ""}`;
+            return t;
+          })
+          .join("\n\n")
     );
   const obs = document.getElementById("ata-obs").value.trim();
   if (obs) partes.push("OBSERVAÇÕES GERAIS\n\n" + obs);
@@ -1129,11 +1195,7 @@ function salvarRascunhoDepois() {
 function salvarRascunho() {
   const cards = {};
   document.querySelectorAll("#ordem-dia .assunto").forEach((c) => (cards[c.dataset.id] = { chk: c.querySelector(".chk-item-lider").checked, ...dadosAssunto(c) }));
-  const novos = [...document.querySelectorAll("#novos-assuntos .assunto")].map((c) => ({
-    titulo: c.querySelector(".as-titulo").value,
-    tema: c.querySelector(".as-tema").value,
-    ...dadosAssunto(c),
-  }));
+  const novos = [...document.querySelectorAll("#novos-assuntos .assunto")].map(dadosNovo);
   rascunho = {
     ...(rascunho && rascunho.editId ? { editId: rascunho.editId, editData: rascunho.editData, acoesOriginais: rascunho.acoesOriginais || [] } : {}),
     ts: Date.now(),
@@ -1194,7 +1256,7 @@ function autoAltura(t) {
 function registroAtual() {
   const cards = {};
   document.querySelectorAll("#ordem-dia .assunto").forEach((c) => (cards[c.dataset.id] = { chk: c.querySelector(".chk-item-lider").checked, ...dadosAssunto(c) }));
-  const novos = [...document.querySelectorAll("#novos-assuntos .assunto")].map((c) => ({ titulo: c.querySelector(".as-titulo").value, tema: c.querySelector(".as-tema").value, ...dadosAssunto(c) }));
+  const novos = [...document.querySelectorAll("#novos-assuntos .assunto")].map(dadosNovo);
   return { cards, novos, retorno: dadosRetorno(), obs: document.getElementById("ata-obs").value };
 }
 
