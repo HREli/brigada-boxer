@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Brigada Boxer — Documentos da Empresa</title>
+<link rel="icon" type="image/svg+xml" href="https://yybkkmjplzxxwsepkuuf.supabase.co/storage/v1/object/public/fotos/marca/favicon-boxer.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css?v=2026121601" />
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#272626" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="Brigada Boxer" />
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+<style>
+  .empresa-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:16px; }
+  .doc-card { background:#fff; border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.06); padding:18px 20px; border-top:4px solid var(--brand-red); display:flex; flex-direction:column; gap:10px; }
+  .doc-card h3 { margin:0; font-size:1.05rem; }
+  .doc-card .doc-sub { font-size:.8rem; color:var(--text-muted); margin-top:-6px; }
+  .doc-atual { background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:.86rem; line-height:1.6; }
+  .doc-atual b { color:var(--grafite); }
+  .doc-hist { font-size:.8rem; }
+  .doc-hist summary { cursor:pointer; color:var(--text-muted); font-weight:600; }
+  .doc-hist li { margin:4px 0; }
+  .doc-acoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a href="index.html" class="logo-link"><img src="https://yybkkmjplzxxwsepkuuf.supabase.co/storage/v1/object/public/fotos/marca/logo-boxer-branca.png" alt="Boxer Soldas" class="logo-boxer" /></a>
+  <div class="topbar-titulo">
+    <h1>BRIGADA DE INCÊNDIO</h1>
+    <p class="subtitle">Documentos da Empresa</p>
+  </div>
+  <a href="index.html" class="back-link">← Menu Principal</a>
+</header>
+
+<div class="container">
+  <div id="config-warning" class="config-warning" style="display:none;"></div>
+  <p class="text-muted small">Documentos da empresa ligados à brigada e à segurança contra incêndio. Cada quadro mostra o documento em vigor e a validade; os anteriores ficam no histórico.</p>
+  <div id="empresa-docs" class="empresa-grid"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="js/supabaseClient.js?v=2026110401"></script>
+<script src="js/acesso.js?v=8"></script>
+<script src="js/empresa.js?v=2026121601"></script>
+</body>
+</html>
