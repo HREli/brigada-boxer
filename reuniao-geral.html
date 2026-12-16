@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=2026111801" />
+<link rel="stylesheet" href="css/style.css?v=2026121602" />
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#272626" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -70,12 +70,13 @@
       <h3>2 · Ordem do dia</h3>
       <p class="text-muted small" style="margin-top:-8px;">Siga os assuntos na ordem. Em cada um, anote a <b>discussão</b> e a <b>decisão</b>; se surgir uma tarefa, clique em <b>+ Ação</b> ali mesmo. Assunto que não foi tratado: desmarque <b>tratado</b> e ele fica para a próxima reunião.</p>
       <div id="retorno-box" style="display:none;">
-        <div class="tema-cab">Retorno do Plano de Ação</div>
-        <p class="text-muted small" style="margin:4px 0 0;">Ações ainda abertas com prazo até a data desta reunião. Entram sozinhas na pauta: anote a situação e marque <b>Concluída</b> ou informe um <b>novo prazo</b>. Ao salvar a ATA, o Plano de Ação é atualizado.</p>
+        <div class="tema-cab">📋 Plano de Ação</div>
+        <p class="text-muted small" style="margin:4px 0 8px;">Ações em aberto da Reunião de Líderes e das Gerais anteriores: as atrasadas e as que vencem no mês desta reunião. Em cada uma, escreva a <b>situação</b> e marque o <b>status</b>; se mudar o prazo, o original fica guardado. Ao salvar a ATA, o Plano de Ação é atualizado.</p>
         <div id="retorno-plano"></div>
       </div>
+      <div class="tema-cab mt-16">💬 Pautas para discutir (Reunião de Líderes)</div>
       <div id="ordem-dia"></div>
-      <div id="vindos-lideres-empty" class="empty-state small" style="padding:18px;">Nenhum item pendente da Reunião de Líderes.</div>
+      <div id="vindos-lideres-empty" class="empty-state small" style="padding:18px;">Nenhuma pauta pendente da Reunião de Líderes.</div>
       <div class="tema-cab mt-16">Outros assuntos</div>
       <div id="novos-assuntos"></div>
       <button type="button" id="btn-novo-assunto" class="btn btn-outline mt-16">+ Novo assunto</button>
@@ -154,6 +155,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="js/supabaseClient.js?v=2026110401"></script>
 <script src="js/acesso.js?v=8"></script>
-<script src="js/reunioes.js?v=2026111801"></script>
+<script src="js/reunioes.js?v=2026121602"></script>
 </body>
 </html>

@@ -906,3 +906,24 @@ html.na-portaria .topbar, html.na-portaria .container { display: none !important
 .retorno-opcoes { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 10px; }
 .retorno-opcoes .ret-np { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-weight: 600; }
 .retorno-opcoes .ret-np input { width: auto; }
+
+/* Plano de Ação na Reunião Geral (lista única) */
+.pa-linha { display:grid; grid-template-columns:30px 1.4fr 1.3fr 1fr 1.25fr; gap:12px; align-items:start; border:1px solid var(--border); border-left:4px solid #3b82f6; border-radius:10px; padding:12px; margin:8px 0; background:#fff; }
+.pa-linha.pa-atr { border-left-color:#ef4444; } .pa-linha.pa-ok { border-left-color:#22c55e; background:#f6fef9; } .pa-linha.pa-pen { border-left-color:#f59e0b; }
+.pa-linha .assunto-num { margin-top:2px; }
+.pa-acao { font-size:.9rem; line-height:1.4; }
+.pa-tag { font-size:.68rem; font-weight:700; border-radius:5px; padding:1px 6px; white-space:nowrap; }
+.pa-tag.tl { background:#fde8e8; color:#8f0505; } .pa-tag.tg { background:#e0f2fe; color:#075985; } .pa-tag.tm { background:#eceef1; color:#4b5563; }
+.pa-lbl { display:block; font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); margin-bottom:2px; }
+.pa-sit { width:100%; min-height:52px; resize:vertical; font-size:.85rem; }
+.pa-prazo { font-size:.85rem; } .pa-prazo input { width:auto; padding:4px 8px; font-size:.82rem; }
+.pa-info { margin-top:4px; color:var(--text-muted); }
+.pa-orig { background:#eef2f7; border-radius:6px; padding:2px 6px; display:inline-block; }
+.pa-delay { color:#b91c1c; font-weight:700; }
+.pa-sts { display:flex; flex-wrap:wrap; gap:5px; }
+.pa-st { border:1px solid var(--border); background:#fff; border-radius:99px; padding:5px 10px; font:inherit; font-size:.76rem; font-weight:700; color:#4b5563; cursor:pointer; }
+.pa-st.on[data-st="Pendente"] { background:#fef3c7; border-color:#f59e0b; color:#92400e; }
+.pa-st.on[data-st="Em andamento"] { background:#dbeafe; border-color:#3b82f6; color:#1d4ed8; }
+.pa-st.on[data-st="Concluída"] { background:#dcfce7; border-color:#22c55e; color:#15803d; }
+.pa-atrasada { background:#fee2e2; color:#b91c1c; border:1px solid #ef4444; border-radius:99px; padding:5px 10px; font-size:.76rem; font-weight:800; }
+@media (max-width:900px){ .pa-linha { grid-template-columns:30px 1fr; } .pa-linha > .pa-col { grid-column:2; } }

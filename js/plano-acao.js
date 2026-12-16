@@ -282,11 +282,12 @@ function renderTabelaAcoes() {
       <td class="col-desc">
         <select class="campo-inline sel-tema tema-${ordemTema(a.tema)}" data-id="${a.id}" data-campo="tema" title="Tema">${opcoesTema(a.tema)}</select>
         <textarea class="campo-inline campo-desc" data-id="${a.id}" data-campo="descricao" rows="1">${escapeHtmlPlano(a.descricao)}</textarea>
+        ${a.situacao ? `<div class="small text-muted pa-situacao" title="Situação registrada na Reunião Geral">📝 ${escapeHtmlPlano(a.situacao)}</div>` : ""}
       </td>
       <td class="col-resp"><textarea class="campo-inline campo-resp" data-id="${a.id}" data-campo="responsavel" rows="1" title="${escapeAttr(a.responsavel)}">${escapeHtmlPlano(a.responsavel)}</textarea></td>
-      <td><input type="date" class="campo-inline" data-id="${a.id}" data-campo="prazo" value="${a.prazo || ""}" style="border:none;background:transparent;" /></td>
+      <td><input type="date" class="campo-inline" data-id="${a.id}" data-campo="prazo" value="${a.prazo || ""}" style="border:none;background:transparent;" />${infoPrazoOriginal(a)}</td>
       <td><input type="date" class="campo-inline" data-id="${a.id}" data-campo="data_conclusao" value="${a.data_conclusao || ""}" style="border:none;background:transparent;" /></td>
-      <td>${badgeStatus(a.status)}</td>
+      <td>${a.status === "Em andamento" && a.andamento === "Pendente" ? '<span class="badge badge-muted">Pendente</span>' : badgeStatus(a.status)}</td>
       <td>${badgeOrigem(a)}</td>
       <td><button class="btn btn-secondary btn-excluir-acao" data-id="${a.id}">🗑️</button></td>
     `;
@@ -318,6 +319,13 @@ function renderTabelaAcoes() {
   });
 }
 
+// Prazo remarcado: mostra o original e quantos dias a mais
+function infoPrazoOriginal(a) {
+  if (!a.prazo_original || !a.prazo || a.prazo_original === a.prazo) return "";
+  const dias = Math.round((new Date(a.prazo + "T00:00:00") - new Date(a.prazo_original + "T00:00:00")) / 86400000);
+  return `<div class="small" style="color:#b91c1c;white-space:nowrap;">original ${formatarDataPlano(a.prazo_original)} · ${dias >= 0 ? "+" : ""}${dias} dias</div>`;
+}
+
 function badgeOrigem(a) {
   let html = `<span class="badge badge-muted">${escapeAttr(a.origem)}</span>`;
   if (a.origem === "Reunião de Líderes" && a.encaminhamento === "Ação Geral") {
@@ -345,6 +353,10 @@ async function atualizarCampoAcao(id, campo, valor) {
     const payload = { [campo]: valor || null };
     const acao = acoesCache.find((a) => a.id === id);
     if (acao) {
+      // ao remarcar o prazo, guarda o prazo original (só na primeira vez)
+      if (campo === "prazo" && acao.prazo && valor && valor !== acao.prazo && !acao.prazo_original) {
+        payload.prazo_original = acao.prazo_original = acao.prazo;
+      }
       acao[campo] = valor || null;
       const novoStatus = calcularStatusAcao(acao);
       if (novoStatus !== acao.status) {

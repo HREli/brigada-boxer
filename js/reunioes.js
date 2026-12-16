@@ -190,9 +190,11 @@ async function carregarItensLideres() {
   if (MODO_REUNIAO) renderRetorno();
 }
 
-// ---------------- Retorno do Plano de Ação (Reunião Geral) ----------------
-// Ações ainda abertas com prazo até a data da reunião voltam sozinhas para a pauta.
+// ---------------- Plano de Ação na Reunião Geral ----------------
+// Lista única com as ações em aberto (da Reunião de Líderes e das Gerais anteriores):
+// atrasadas + as que vencem no mês da reunião. Situação, status e novo prazo por ação.
 let retornoAcoes = [];
+const ST_ACAO = ["Pendente", "Em andamento", "Concluída"];
 async function carregarRetorno() {
   if (!CONFIGURADO || TIPO !== "Geral") return;
   const editId = rascunho && rascunho.editId;
@@ -200,39 +202,71 @@ async function carregarRetorno() {
   if (editId) {
     const ids = Object.keys((rascunho && rascunho.retorno) || {});
     if (ids.length) {
-      const r = await supabaseClient.from("acoes").select("*").in("id", ids);
+      const r = await supabaseClient.from("acoes").select("*, ata:atas!acoes_ata_id_fkey(data_reuniao,tipo)").in("id", ids);
       if (r.error) return console.error(r.error);
       data = r.data || [];
     }
   } else {
-    const r = await supabaseClient.from("acoes").select("*").is("data_conclusao", null).not("prazo", "is", null).order("prazo");
+    const r = await supabaseClient.from("acoes").select("*, ata:atas!acoes_ata_id_fkey(data_reuniao,tipo)").is("data_conclusao", null).order("prazo");
     if (r.error) return console.error(r.error);
-    data = (r.data || []).filter((a) => a.status !== "Concluída" && a.encaminhamento !== "Pauta Geral");
+    // sem prazo: só as ações da Reunião de Líderes que ainda não passaram por uma Geral
+    data = (r.data || []).filter((a) => a.status !== "Concluída" && a.encaminhamento !== "Pauta Geral" && (a.prazo || (a.encaminhamento === "Ação Geral" && !a.ata_geral_id)));
   }
   retornoAcoes = data;
   renderRetorno();
 }
 
+function fimDoMes(iso) {
+  const d = new Date(iso + "T00:00:00");
+  const f = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+}
+const difDias = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+
 function dadosRetorno() {
   const out = {};
-  document.querySelectorAll("#retorno-plano .assunto").forEach((c) => {
-    out[c.dataset.retId] = {
-      disc: c.querySelector(".as-disc").value,
-      dec: c.querySelector(".as-dec").value,
-      ok: c.querySelector(".ret-ok").checked,
-      np: c.querySelector(".ret-prazo").value,
-    };
+  document.querySelectorAll("#retorno-plano .pa-linha").forEach((c) => {
+    const on = c.querySelector(".pa-st.on");
+    out[c.dataset.retId] = { sit: c.querySelector(".pa-sit").value, st: on ? on.dataset.st : "", np: c.querySelector(".pa-np").value };
   });
   return out;
 }
 
+// registros antigos guardavam { disc, dec, ok, np }
+function normalizarRet(r, a) {
+  if (!r) return { sit: a.situacao || "", st: a.andamento || "Em andamento", np: "" };
+  if (r.sit !== undefined || r.st !== undefined) return { sit: r.sit || "", st: r.st || a.andamento || "Em andamento", np: r.np || "" };
+  return { sit: [r.disc, r.dec].filter((x) => x && x.trim()).join(" — "), st: r.ok ? "Concluída" : a.andamento || "Em andamento", np: r.np || "" };
+}
+
 function retornoVisiveis() {
   const dataReuniao = document.getElementById("ata-data").value || hojeISOLocal();
+  const limite = fimDoMes(dataReuniao);
   const editId = rascunho && rascunho.editId;
-  const daPauta = new Set(itensLideresPendentes.map((i) => i.id));
+  const comCartao = new Set([...document.querySelectorAll("#ordem-dia .assunto")].map((c) => c.dataset.id));
   return retornoAcoes
-    .filter((a) => editId || (!daPauta.has(a.id) && a.prazo <= dataReuniao && a.ata_id !== editId))
+    .filter((a) => !comCartao.has(a.id) && (editId || !a.prazo || a.prazo <= limite))
     .sort((a, b) => (a.prazo || "").localeCompare(b.prazo || "") || ordemTema(a.tema) - ordemTema(b.tema));
+}
+
+function origemAcao(a) {
+  const d = a.ata && a.ata.data_reuniao ? formatarDataBR(a.ata.data_reuniao).slice(0, 5) : "";
+  if (a.origem === "Reunião de Líderes") return { cls: "tl", txt: "Líderes" + (d ? " " + d : "") };
+  if (a.origem === "Reunião Geral") return { cls: "tg", txt: "Geral" + (d ? " " + d : "") };
+  return { cls: "tm", txt: "Plano de Ação" };
+}
+
+function infoPrazo(a, r, dataReuniao) {
+  const orig = a.prazo_original || a.prazo;
+  if (r.st === "Concluída") {
+    const atraso = a.prazo && dataReuniao > a.prazo ? difDias(a.prazo, dataReuniao) : 0;
+    return `Concluída em ${formatarDataBR(dataReuniao)}${atraso ? ` · <span class="pa-delay">+${atraso} dias</span>` : " · no prazo"}`;
+  }
+  if (!a.prazo) return r.np ? `Novo prazo definido: ${formatarDataBR(r.np)}` : "Sem prazo · defina um novo prazo";
+  if (r.np && r.np !== a.prazo) return `<span class="pa-orig">original ${formatarDataBR(orig).slice(0, 5)} → novo ${formatarDataBR(r.np).slice(0, 5)} · <span class="pa-delay">${difDias(orig, r.np) >= 0 ? "+" : ""}${difDias(orig, r.np)} dias</span></span>`;
+  if (a.prazo_original && a.prazo_original !== a.prazo) return `<span class="pa-orig">original ${formatarDataBR(a.prazo_original).slice(0, 5)} → atual ${formatarDataBR(a.prazo).slice(0, 5)} · <span class="pa-delay">+${difDias(a.prazo_original, a.prazo)} dias</span></span>`;
+  const f = difDias(dataReuniao, a.prazo);
+  return f >= 0 ? `Em dia · ${f === 0 ? "vence hoje" : `faltam ${f} dia(s)`}` : `<span class="pa-delay">Venceu há ${-f} dia(s)</span>`;
 }
 
 function renderRetorno() {
@@ -242,79 +276,91 @@ function renderRetorno() {
   const atuais = cont.children.length ? dadosRetorno() : {};
   const salvos = (rascunho && rascunho.retorno) || {};
   const lista = retornoVisiveis();
+  const dataReuniao = document.getElementById("ata-data").value || hojeISOLocal();
   box.style.display = lista.length ? "" : "none";
   cont.innerHTML = "";
-  const hoje = hojeISOLocal();
   lista.forEach((a) => {
-    const r = atuais[a.id] || salvos[a.id] || {};
-    const atrasada = a.prazo < hoje;
-    const origem = a.origem === "Manual" ? "cadastro manual" : a.origem;
-    const card = document.createElement("div");
-    card.className = "assunto assunto-retorno";
-    card.dataset.retId = a.id;
-    card.innerHTML = `<div class="assunto-cab">
-        <span class="assunto-num"></span>
-        <div class="assunto-titulo">
-          <span class="badge ${atrasada ? "badge-danger" : "badge-warn"}">${atrasada ? "Atrasada" : "Vence até hoje"}</span>
-          <b>${escHtml(a.descricao)}</b>
-          <div class="small text-muted">${[a.responsavel && "Responsável: " + escHtml(a.responsavel), "prazo " + formatarDataBR(a.prazo), escHtml(origem || "")].filter(Boolean).join(" · ")}</div>
-        </div>
-      </div>
-      <div class="assunto-corpo">
-        <div class="assunto-campos">
-          <div class="field"><label>Situação</label><textarea class="as-disc" placeholder="Como está esta ação?">${escHtml(r.disc || "")}</textarea></div>
-          <div class="field"><label>Decisão</label><textarea class="as-dec" placeholder="O que ficou decidido">${escHtml(r.dec || "")}</textarea></div>
-        </div>
-        <div class="retorno-opcoes">
-          <label class="assunto-chk"><input type="checkbox" class="ret-ok" ${r.ok ? "checked" : ""} /> Concluída</label>
-          <label class="ret-np small">ou novo prazo <input type="date" class="ret-prazo" value="${escHtml(r.np || "")}" ${r.ok ? "disabled" : ""} /></label>
-        </div>
-      </div>`;
-    const ok = card.querySelector(".ret-ok");
-    const np = card.querySelector(".ret-prazo");
-    ok.addEventListener("change", () => {
-      np.disabled = ok.checked;
-      if (ok.checked) np.value = "";
-      card.classList.toggle("ret-concluida", ok.checked);
+    const r = atuais[a.id] ? atuais[a.id] : normalizarRet(salvos[a.id], a);
+    const o = origemAcao(a);
+    const linha = document.createElement("div");
+    linha.className = "pa-linha";
+    linha.dataset.retId = a.id;
+    linha.innerHTML = `<span class="assunto-num"></span>
+      <div class="pa-acao"><span class="pa-tag ${o.cls}">${escHtml(o.txt)}</span> <b>${escHtml(a.descricao)}</b>
+        <div class="small text-muted">Responsável: ${escHtml(a.responsavel || "a definir")}</div></div>
+      <div class="pa-col"><label class="pa-lbl">Situação</label><textarea class="pa-sit" rows="2" placeholder="O que está acontecendo…">${escHtml(r.sit || "")}</textarea></div>
+      <div class="pa-col pa-prazo"><label class="pa-lbl">Prazo</label><div><b>${formatarDataBR(a.prazo)}</b></div>
+        <label class="pa-lbl" style="margin-top:4px;">Novo prazo</label><input type="date" class="pa-np" value="${escHtml(r.np || "")}" />
+        <div class="pa-info small"></div></div>
+      <div class="pa-col"><label class="pa-lbl">Status</label><div class="pa-sts">${ST_ACAO.map((st) => `<button type="button" class="pa-st" data-st="${st}">${st === "Concluída" ? "✓ " : ""}${st}</button>`).join("")}<span class="pa-atrasada">● Atrasada</span></div></div>`;
+    const atualizar = () => {
+      const on = linha.querySelector(".pa-st.on");
+      const st = on ? on.dataset.st : "";
+      const np = linha.querySelector(".pa-np");
+      np.disabled = st === "Concluída";
+      if (st === "Concluída") np.value = "";
+      const prazoVale = np.value || a.prazo;
+      const atrasada = st !== "Concluída" && !!prazoVale && prazoVale < dataReuniao;
+      linha.querySelector(".pa-atrasada").style.display = atrasada ? "" : "none";
+      linha.className = "pa-linha " + (st === "Concluída" ? "pa-ok" : atrasada ? "pa-atr" : st === "Pendente" ? "pa-pen" : "pa-and");
+      linha.querySelector(".pa-info").innerHTML = infoPrazo(a, { st, np: np.value }, dataReuniao);
+    };
+    linha.querySelectorAll(".pa-st").forEach((b) => {
+      b.classList.toggle("on", b.dataset.st === r.st);
+      b.addEventListener("click", () => {
+        linha.querySelectorAll(".pa-st").forEach((x) => x.classList.toggle("on", x === b));
+        atualizar();
+        salvarRascunhoDepois();
+      });
     });
-    card.classList.toggle("ret-concluida", !!r.ok);
-    cont.appendChild(card);
-    card.querySelectorAll("textarea").forEach(autoAltura);
+    linha.querySelector(".pa-np").addEventListener("change", atualizar);
+    cont.appendChild(linha);
+    atualizar();
+    autoAltura(linha.querySelector(".pa-sit"));
   });
   renumerar();
 }
 
 function blocoRetornoTexto(n0) {
-  const recuo = (t) => t.trim().split("\n").join("\n      ");
   const dados = dadosRetorno();
+  const dataReuniao = document.getElementById("ata-data").value || hojeISOLocal();
   let n = n0;
   const linhas = retornoVisiveis().map((a) => {
     const d = dados[a.id] || {};
-    let s = `${++n}. ${a.descricao}${a.responsavel ? ` (responsável: ${a.responsavel}, prazo ${formatarDataBR(a.prazo)})` : ""}`;
-    if ((d.disc || "").trim()) s += `\n   Situação: ${recuo(d.disc)}`;
-    if ((d.dec || "").trim()) s += `\n   Decisão: ${recuo(d.dec)}`;
-    if (d.ok) s += `\n   → Concluída`;
-    else if (d.np) s += `\n   → Novo prazo: ${formatarDataBR(d.np)}`;
+    const orig = a.prazo_original || a.prazo;
+    let prazo = `Prazo: ${formatarDataBR(a.prazo)}`;
+    if (!a.prazo) prazo = d.np ? `Prazo definido: ${formatarDataBR(d.np)}` : "Sem prazo";
+    else if (d.st !== "Concluída" && d.np && d.np !== a.prazo) prazo = `Prazo: ${formatarDataBR(orig)} → ${formatarDataBR(d.np)} (${difDias(orig, d.np) >= 0 ? "+" : ""}${difDias(orig, d.np)} dias)`;
+    const status = d.st === "Concluída" ? "Concluída" : (d.np || a.prazo) && (d.np || a.prazo) < dataReuniao ? `${d.st || "Em andamento"} (atrasada)` : d.st || "Em andamento";
+    let s = `${++n}. ${a.descricao} — Responsável: ${a.responsavel || "a definir"}\n   Status: ${status} · ${prazo}`;
+    if ((d.sit || "").trim()) s += `\n   Situação: ${d.sit.trim().split("\n").join("\n      ")}`;
     return s;
   });
-  return { texto: linhas.length ? "RETORNO DO PLANO DE AÇÃO\n\n" + linhas.join("\n\n") : "", n };
+  return { texto: linhas.length ? "PLANO DE AÇÃO\n\n" + linhas.join("\n\n") : "", n };
 }
 
-// Ao salvar a ATA: concluídas recebem a data da reunião; novos prazos são gravados
-async function aplicarRetorno(dataReuniao) {
+// Ao salvar a ATA: grava situação, status e prazo (guardando o original) de cada ação
+async function aplicarRetorno(dataReuniao, ataId) {
   const dados = dadosRetorno();
   const antes = (rascunho && rascunho.editId && rascunho.retorno) || {};
   const hoje = hojeISOLocal();
   for (const a of retornoVisiveis()) {
     const d = dados[a.id];
     if (!d) continue;
-    let campos = null;
-    if (d.ok) campos = { data_conclusao: dataReuniao, status: "Concluída" };
-    else if (antes[a.id] && antes[a.id].ok) {
-      const prazo = d.np || a.prazo;
-      campos = { data_conclusao: null, prazo, status: prazo && prazo < hoje ? "Atrasada" : "Em andamento" };
-    } else if (d.np && d.np !== a.prazo) campos = { prazo: d.np, status: d.np < hoje ? "Atrasada" : "Em andamento" };
-    if (!campos) continue;
+    const campos = { situacao: (d.sit || "").trim() || null };
+    if (d.st === "Concluída") Object.assign(campos, { data_conclusao: dataReuniao, status: "Concluída" });
+    else {
+      campos.andamento = d.st || a.andamento || "Em andamento";
+      let prazo = a.prazo;
+      if (d.np && d.np !== a.prazo) {
+        if (a.prazo) campos.prazo_original = a.prazo_original || a.prazo;
+        campos.prazo = prazo = d.np;
+      }
+      const antesOk = antes[a.id] && (antes[a.id].ok || antes[a.id].st === "Concluída");
+      if (antesOk || a.data_conclusao) campos.data_conclusao = null;
+      campos.status = prazo && prazo < hoje ? "Atrasada" : "Em andamento";
+    }
+    if (ataId && a.encaminhamento === "Ação Geral" && !a.ata_geral_id) campos.ata_geral_id = ataId;
     const { error } = await supabaseClient.from("acoes").update(campos).eq("id", a.id);
     if (error) throw error;
   }
@@ -419,7 +465,7 @@ async function salvarAta() {
     if (MODO_REUNIAO) {
       const { error } = await supabaseClient.from("atas").update({ registro: registroAtual() }).eq("id", ata.id);
       if (error) console.error(error);
-      await aplicarRetorno(data_reuniao);
+      await aplicarRetorno(data_reuniao, ata.id);
     }
 
     if (vinculados.length) {
@@ -872,11 +918,14 @@ function iniciarModoReuniao() {
 
 function renderOrdemDia() {
   const cont = document.getElementById("ordem-dia");
-  document.getElementById("vindos-lideres-empty").style.display = itensLideresPendentes.length ? "none" : "block";
-  itensLideresPendentes.sort((a, b) => ordemTema(a.tema) - ordemTema(b.tema) || (a.prazo || "9").localeCompare(b.prazo || "9"));
+  const cardsSalvos = (rascunho && rascunho.editId && rascunho.cards) || {};
+  // as ações dos líderes vão para a lista do Plano de Ação; aqui ficam as pautas para discutir
+  const pautas = itensLideresPendentes.filter((i) => i.encaminhamento === "Pauta Geral" || (cardsSalvos[i.id] && (cardsSalvos[i.id].disc || cardsSalvos[i.id].dec)));
+  document.getElementById("vindos-lideres-empty").style.display = pautas.length ? "none" : "block";
+  pautas.sort((a, b) => ordemTema(a.tema) - ordemTema(b.tema) || (a.prazo || "9").localeCompare(b.prazo || "9"));
   cont.innerHTML = "";
   let temaAtual = null;
-  itensLideresPendentes.forEach((i) => {
+  pautas.forEach((i) => {
     if (i.tema !== temaAtual) {
       temaAtual = i.tema;
       const h = document.createElement("div");
@@ -989,7 +1038,7 @@ function temaDoAssunto(card) {
 
 function renumerar() {
   let n = 0;
-  document.querySelectorAll("#tab-nova .assunto").forEach((c) => {
+  document.querySelectorAll("#tab-nova .assunto, #tab-nova .pa-linha").forEach((c) => {
     c.querySelector(".assunto-num").textContent = c.classList.contains("nao-tratado") ? "–" : ++n;
   });
 }
@@ -1017,7 +1066,7 @@ function temRegistro() {
     const d = dadosAssunto(c);
     return d.disc.trim() || d.dec.trim() || d.acoes.length;
   });
-  const ret = Object.values(dadosRetorno()).some((d) => d.disc.trim() || d.dec.trim() || d.ok || d.np);
+  const ret = Object.values(dadosRetorno()).some((d) => (d.sit || "").trim() || d.np || d.st === "Concluída");
   return algum || ret || assuntosNovosPreenchidos().length > 0 || !!document.getElementById("ata-obs").value.trim();
 }
 
@@ -1224,8 +1273,8 @@ function registroDeConteudo(ata) {
   let campo = null;
   let secao = "";
   linhas.forEach((l) => {
-    if (/^(RETORNO DO PLANO|ORDEM DO DIA|OUTROS ASSUNTOS|OBSERVAÇÕES GERAIS)/.test(l)) {
-      secao = l.startsWith("OBSERVAÇÕES") ? "obs" : l.startsWith("RETORNO") ? "ret" : "";
+    if (/^(RETORNO DO PLANO|PLANO DE AÇÃO|ORDEM DO DIA|OUTROS ASSUNTOS|OBSERVAÇÕES GERAIS)/.test(l)) {
+      secao = l.startsWith("OBSERVAÇÕES") ? "obs" : l.startsWith("RETORNO") || l.startsWith("PLANO DE AÇÃO") ? "ret" : "";
       atual = null;
       return;
     }
@@ -1319,7 +1368,7 @@ async function salvarEdicaoAta(data_reuniao, conteudo, itens) {
         : await supabaseClient.from("ata_assinaturas").insert({ ata_id: ataId, brigadista_id: b.id, assinado: false, ...valores });
       if (error) throw error;
     }
-    await aplicarRetorno(data_reuniao);
+    await aplicarRetorno(data_reuniao, ataId);
     const { error: eAta } = await supabaseClient.from("atas").update({ data_reuniao, conteudo, registro: registroAtual(), extraordinaria: ehExtra(), motivo: ehExtra() ? motivoExtra() : null }).eq("id", ataId);
     if (eAta) throw eAta;
 
