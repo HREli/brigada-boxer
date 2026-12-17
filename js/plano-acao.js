@@ -49,7 +49,9 @@ async function carregarBrigadistasPlano() {
 function calcularStatusAcao(acao) {
   if (acao.data_conclusao) return "Concluída";
   const hoje = new Date().toISOString().slice(0, 10);
-  return acao.prazo < hoje ? "Atrasada" : "Em andamento";
+  // atrasada quando o prazo original já passou (mesmo se foi reprogramado)
+  const prazo = acao.prazo_original || acao.prazo;
+  return prazo && prazo < hoje ? "Atrasada" : "Em andamento";
 }
 
 // ---------------- Carregar ações ----------------

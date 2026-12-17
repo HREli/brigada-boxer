@@ -228,7 +228,8 @@ const difDias = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "
 function dadosRetorno() {
   const out = {};
   document.querySelectorAll("#retorno-plano .pa-linha").forEach((c) => {
-    out[c.dataset.retId] = { sit: c.querySelector(".pa-sit").value, st: c.querySelector(".pa-st").value, np: c.querySelector(".pa-np").value };
+    const com = c.nextElementSibling;
+    out[c.dataset.retId] = { sit: com.querySelector(".pa-sit").value, st: c.querySelector(".pa-st").value, np: c.querySelector(".pa-np").value };
   });
   return out;
 }
@@ -258,21 +259,16 @@ function origemAcao(a) {
 }
 
 const ddmm = (iso) => (iso ? formatarDataBR(iso).slice(0, 5) : "");
-const maisDias = (n) => `<b class="pa-delay">${n >= 0 ? "+" : ""}${n} dias</b>`;
-
-// Texto da coluna Prazo
-function infoPrazo(a, r, dataReuniao) {
-  const orig = a.prazo_original || a.prazo;
-  if (r.st === "Concluída") {
-    const atraso = a.prazo && dataReuniao > a.prazo ? difDias(a.prazo, dataReuniao) : 0;
-    return `<span class="pa-data">${ddmm(a.prazo) || "—"}</span> <span class="pa-obs">${atraso ? maisDias(atraso) : "no prazo"}</span>`;
-  }
-  const vale = r.np || a.prazo;
-  if (!vale) return `<span class="pa-obs">sem prazo</span>`;
-  const atrasada = vale < dataReuniao;
-  let h = `<span class="pa-data${atrasada ? " pa-late" : ""}">${ddmm(vale)}</span>`;
-  if (orig && orig !== vale) h += ` <span class="pa-obs" title="Prazo original ${formatarDataBR(orig)}">${maisDias(difDias(orig, vale))}</span>`;
-  return h;
+const prazoOriginal = (a) => a.prazo_original || a.prazo || null;
+// Atrasada: o prazo ORIGINAL já passou e a ação não foi concluída (mesmo se reprogramada)
+const estaAtrasada = (a, st, dataReuniao) => st !== "Concluída" && !!prazoOriginal(a) && prazoOriginal(a) < dataReuniao;
+// Dias de atraso contados a partir do prazo original
+function diasAtraso(a, st, np, dataReuniao) {
+  const orig = prazoOriginal(a);
+  if (!orig) return 0;
+  const novo = np || (a.prazo !== orig ? a.prazo : null);
+  const fim = st === "Concluída" ? dataReuniao : novo && novo > dataReuniao ? novo : dataReuniao;
+  return Math.max(0, difDias(orig, fim));
 }
 
 function renderRetorno() {
@@ -285,66 +281,84 @@ function renderRetorno() {
   const dataReuniao = document.getElementById("ata-data").value || hojeISOLocal();
   const mes = new Date(dataReuniao + "T00:00:00").toLocaleDateString("pt-BR", { month: "long" });
   box.style.display = lista.length ? "" : "none";
-  const grupoDe = (a) => (!a.prazo ? "sem" : a.prazo < dataReuniao ? "atr" : "mes");
+  const grupoDe = (a) => (!prazoOriginal(a) ? "sem" : prazoOriginal(a) < dataReuniao ? "atr" : "mes");
   const grupos = [
     ["atr", "Atrasadas", "red"],
     ["sem", "Sem prazo", ""],
     ["mes", "Vencem em " + mes, ""],
   ];
   cont.innerHTML = `<div class="pa-wrap"><table class="pa-tab">
-    <colgroup><col style="width:35%"><col style="width:12%"><col style="width:20%"><col style="width:20%"><col style="width:13%"></colgroup>
-    <thead><tr><th>Ação</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Status</th></tr></thead><tbody></tbody></table></div>`;
+    <colgroup><col style="width:35%"><col style="width:13%"><col style="width:11%"><col style="width:12%"><col style="width:9%"><col style="width:15%"><col style="width:5%"></colgroup>
+    <thead><tr><th>Ação</th><th>Responsável</th><th>Prazo original</th><th>Novo prazo</th><th>Atraso</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>`;
   const tbody = cont.querySelector("tbody");
+  const nomeCurto = (n) => {
+    const p = String(n || "").trim().split(/\s+/);
+    return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || "a definir";
+  };
   grupos.forEach(([g, titulo, cls]) => {
     const itens = lista.filter((a) => grupoDe(a) === g);
     if (!itens.length) return;
     const gr = document.createElement("tr");
     gr.className = "pa-grp";
-    gr.innerHTML = `<td colspan="5"><span class="pa-grp-t ${cls}">${escHtml(titulo)} <span class="pa-grp-n">${itens.length}</span></span></td>`;
+    gr.innerHTML = `<td colspan="7"><span class="pa-grp-t ${cls}">${escHtml(titulo)} <span class="pa-grp-n">${itens.length}</span></span></td>`;
     tbody.appendChild(gr);
     itens.forEach((a) => {
       const r = atuais[a.id] ? atuais[a.id] : normalizarRet(salvos[a.id], a);
       const o = origemAcao(a);
+      const orig = prazoOriginal(a);
       const tr = document.createElement("tr");
       tr.className = "pa-linha";
       tr.dataset.retId = a.id;
-      const nomeCurto = (n) => {
-        const p = String(n || "").trim().split(/\s+/);
-        return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || "a definir";
-      };
       tr.innerHTML = `<td class="pa-acao" title="${escHtml(a.descricao)} (origem: ${escHtml(o.txt)})"><span class="pa-dot"></span>${escHtml(a.descricao)}</td>
         <td class="pa-resp" title="${escHtml(a.responsavel || "")}">${escHtml(nomeCurto(a.responsavel))}</td>
-        <td><input type="text" class="pa-sit" placeholder="Situação…" value="${escHtml(r.sit || "")}" title="${escHtml(r.sit || "")}" /></td>
-        <td class="pa-prazo"><span class="pa-info"></span> <a href="#" class="pa-remarcar">${a.prazo ? "remarcar" : "definir prazo"}</a>
-          <input type="date" class="pa-np" value="${escHtml(r.np || "")}" title="Novo prazo" /></td>
-        <td><select class="pa-st">${ST_ACAO.map((st) => `<option${st === r.st ? " selected" : ""}>${st}</option>`).join("")}</select></td>`;
+        <td class="pa-orig">${orig ? ddmm(orig) : "—"}</td>
+        <td class="pa-novo"><a href="#" class="pa-novo-txt" title="Clique para reprogramar"></a><input type="date" class="pa-np" value="${escHtml(r.np || "")}" /></td>
+        <td class="pa-atraso"></td>
+        <td><select class="pa-st">${["Pendente", "Em andamento", "Atrasada", "Concluída"].map((st) => `<option>${st}</option>`).join("")}</select></td>
+        <td><button type="button" class="pa-com-btn" title="">💬</button></td>`;
+      const com = document.createElement("tr");
+      com.className = "pa-com";
+      com.style.display = "none";
+      com.innerHTML = `<td colspan="7"><input type="text" class="pa-sit" placeholder="Comentário sobre esta ação (opcional)…" value="${escHtml(r.sit || "")}" /></td>`;
       const np = tr.querySelector(".pa-np");
-      const link = tr.querySelector(".pa-remarcar");
+      const txt = tr.querySelector(".pa-novo-txt");
       const st = tr.querySelector(".pa-st");
-      np.style.display = "none";
+      const sit = com.querySelector(".pa-sit");
+      const btn = tr.querySelector(".pa-com-btn");
+      let escolhido = r.st === "Atrasada" ? a.andamento || "Em andamento" : r.st || "Em andamento";
       const atualizar = () => {
+        if (escolhido === "Concluída") np.value = "";
+        const atrasada = estaAtrasada(a, escolhido, dataReuniao);
+        // a opção "Atrasada" só aparece quando o prazo original já passou
+        st.querySelector("option:nth-child(3)").hidden = !atrasada;
+        st.value = escolhido === "Concluída" ? "Concluída" : atrasada ? "Atrasada" : escolhido;
         const v = st.value;
-        if (v === "Concluída") np.value = "";
-        const prazoVale = np.value || a.prazo;
-        const atrasada = v !== "Concluída" && !!prazoVale && prazoVale < dataReuniao;
         tr.classList.toggle("pa-ok", v === "Concluída");
-        tr.classList.toggle("pa-atr", atrasada);
-        tr.classList.toggle("pa-pen", !atrasada && v === "Pendente");
-        st.className = "pa-st " + (v === "Concluída" ? "c" : atrasada ? "l" : v === "Pendente" ? "p" : "a");
-        const editando = v !== "Concluída" && !!np.dataset.aberto;
+        tr.classList.toggle("pa-atr", v === "Atrasada");
+        tr.classList.toggle("pa-pen", v === "Pendente");
+        st.className = "pa-st " + (v === "Concluída" ? "c" : v === "Atrasada" ? "l" : v === "Pendente" ? "p" : "a");
+        const novo = np.value || (a.prazo && a.prazo !== orig ? a.prazo : "");
+        const editando = !!np.dataset.aberto && v !== "Concluída";
         np.style.display = editando ? "" : "none";
-        tr.querySelector(".pa-info").style.display = editando ? "none" : "";
-        link.style.display = v === "Concluída" || editando ? "none" : "";
-        tr.querySelector(".pa-info").innerHTML = infoPrazo(a, { st: v, np: np.value }, dataReuniao);
+        txt.style.display = editando ? "none" : "";
+        txt.textContent = novo ? ddmm(novo) : v === "Concluída" ? "—" : orig ? "reprogramar" : "definir prazo";
+        txt.classList.toggle("vazio", !novo);
+        tr.querySelector(".pa-orig").classList.toggle("riscado", !!(novo && orig && novo !== orig));
+        const at = diasAtraso(a, v, np.value, dataReuniao);
+        tr.querySelector(".pa-atraso").innerHTML = at ? `<b class="pa-delay">+${at} dias</b>` : `<span class="pa-obs">—</span>`;
+        btn.classList.toggle("on", !!sit.value.trim());
+        btn.title = sit.value.trim() || "Escrever um comentário";
       };
-      link.addEventListener("click", (e) => {
+      txt.addEventListener("click", (e) => {
         e.preventDefault();
+        if (st.value === "Concluída") return;
         np.dataset.aberto = "1";
         atualizar();
         np.focus();
         try { np.showPicker(); } catch (er) {}
       });
       st.addEventListener("change", () => {
+        if (st.value !== "Atrasada") escolhido = st.value;
         atualizar();
         salvarRascunhoDepois();
       });
@@ -357,9 +371,15 @@ function renderRetorno() {
         delete np.dataset.aberto;
         atualizar();
       });
+      btn.addEventListener("click", () => {
+        com.style.display = com.style.display === "none" ? "" : "none";
+        if (com.style.display === "") sit.focus();
+      });
+      sit.addEventListener("input", atualizar);
       // clique na ação mostra o texto inteiro
       tr.querySelector(".pa-acao").addEventListener("click", () => tr.classList.toggle("pa-aberta"));
       tbody.appendChild(tr);
+      tbody.appendChild(com);
       atualizar();
     });
   });
@@ -372,13 +392,14 @@ function blocoRetornoTexto(n0) {
   let n = n0;
   const linhas = retornoVisiveis().map((a) => {
     const d = dados[a.id] || {};
-    const orig = a.prazo_original || a.prazo;
-    let prazo = `Prazo: ${formatarDataBR(a.prazo)}`;
-    if (!a.prazo) prazo = d.np ? `Prazo definido: ${formatarDataBR(d.np)}` : "Sem prazo";
-    else if (d.st !== "Concluída" && d.np && d.np !== a.prazo) prazo = `Prazo: ${formatarDataBR(orig)} → ${formatarDataBR(d.np)} (${difDias(orig, d.np) >= 0 ? "+" : ""}${difDias(orig, d.np)} dias)`;
-    const status = d.st === "Concluída" ? "Concluída" : (d.np || a.prazo) && (d.np || a.prazo) < dataReuniao ? `${d.st || "Em andamento"} (atrasada)` : d.st || "Em andamento";
-    let s = `${++n}. ${a.descricao} — Responsável: ${a.responsavel || "a definir"}\n   Status: ${status} · ${prazo}`;
-    if ((d.sit || "").trim()) s += `\n   Situação: ${d.sit.trim().split("\n").join("\n      ")}`;
+    const orig = prazoOriginal(a);
+    const novo = d.np || (a.prazo && a.prazo !== orig ? a.prazo : "");
+    let prazo = orig ? `Prazo original: ${formatarDataBR(orig)}` : "Sem prazo";
+    if (novo && d.st !== "Concluída") prazo = orig ? `${prazo} · Novo prazo: ${formatarDataBR(novo)}` : `Prazo definido: ${formatarDataBR(novo)}`;
+    const at = diasAtraso(a, d.st, d.np, dataReuniao);
+    if (at) prazo += ` · Atraso: ${at} dias`;
+    let s = `${++n}. ${a.descricao} — Responsável: ${a.responsavel || "a definir"}\n   Status: ${d.st || "Em andamento"} · ${prazo}`;
+    if ((d.sit || "").trim()) s += `\n   Comentário: ${d.sit.trim().split("\n").join("\n      ")}`;
     return s;
   });
   return { texto: linhas.length ? "PLANO DE AÇÃO\n\n" + linhas.join("\n\n") : "", n };
@@ -395,7 +416,7 @@ async function aplicarRetorno(dataReuniao, ataId) {
     const campos = { situacao: (d.sit || "").trim() || null };
     if (d.st === "Concluída") Object.assign(campos, { data_conclusao: dataReuniao, status: "Concluída" });
     else {
-      campos.andamento = d.st || a.andamento || "Em andamento";
+      campos.andamento = d.st === "Pendente" || d.st === "Em andamento" ? d.st : a.andamento || "Em andamento";
       let prazo = a.prazo;
       if (d.np && d.np !== a.prazo) {
         if (a.prazo) campos.prazo_original = a.prazo_original || a.prazo;
@@ -403,7 +424,8 @@ async function aplicarRetorno(dataReuniao, ataId) {
       }
       const antesOk = antes[a.id] && (antes[a.id].ok || antes[a.id].st === "Concluída");
       if (antesOk || a.data_conclusao) campos.data_conclusao = null;
-      campos.status = prazo && prazo < hoje ? "Atrasada" : "Em andamento";
+      const orig = campos.prazo_original || a.prazo_original || prazo;
+      campos.status = orig && orig < hoje ? "Atrasada" : "Em andamento";
     }
     if (ataId && a.encaminhamento === "Ação Geral" && !a.ata_geral_id) campos.ata_geral_id = ataId;
     const { error } = await supabaseClient.from("acoes").update(campos).eq("id", a.id);
