@@ -337,7 +337,7 @@ function renderRetorno() {
       card.className = "pa-linha";
       card.dataset.retId = a.id;
       card.dataset.grupo = g;
-      card.innerHTML = `<div class="pa-edit-lbl">✏️ Editando esta ação <button type="button" class="pa-fechar">Concluir edição</button></div>
+      card.innerHTML = `<div class="pa-edit-lbl">✏️ Editando esta ação <span><button type="button" class="pa-excluir">🗑 Excluir ação</button> <button type="button" class="pa-fechar">Concluir edição</button></span></div>
         <div class="pa-txt"></div>
         <textarea class="pa-desc-ed" rows="2">${escHtml(r.desc)}</textarea>
         <div class="pa-com-view"></div>
@@ -407,8 +407,26 @@ function renderRetorno() {
         ta.focus();
       };
       card.addEventListener("click", (e) => {
-        if (e.target.closest(".pa-st, .pa-fechar, .pa-edit, .pa-desc-ed")) return;
+        if (e.target.closest(".pa-st, .pa-fechar, .pa-excluir, .pa-edit, .pa-desc-ed")) return;
         abrir();
+      });
+      // Excluir (ex.: ação repetida): apaga do Plano de Ação na hora
+      q(".pa-excluir").addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const texto = (q(".pa-desc-ed").value || a.descricao).trim();
+        if (!confirm(`Excluir esta ação do Plano de Ação?\n\n"${texto}"\n\nEla será apagada definitivamente.`)) return;
+        try {
+          const { error } = await supabaseClient.from("acoes").delete().eq("id", a.id);
+          if (error) throw error;
+          retornoAcoes = retornoAcoes.filter((x) => x.id !== a.id);
+          if (rascunho && rascunho.retorno) delete rascunho.retorno[a.id];
+          card.remove();
+          renderRetorno();
+          salvarRascunhoDepois();
+          showToast("Ação excluída.", "success");
+        } catch (err) {
+          showToast("Erro ao excluir: " + err.message, "error");
+        }
       });
       q(".pa-fechar").addEventListener("click", (e) => {
         e.stopPropagation();

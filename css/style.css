@@ -1020,3 +1020,5 @@ html.na-portaria .topbar, html.na-portaria .container { display: none !important
 .pa-lado .pa-st { width: 100% !important; text-align: left; }
 .pa-linha.pa-ok .pa-prazo-box { opacity: .7; }
 @media (max-width: 700px) { .pa-lista .pa-linha { grid-template-columns: 1fr; } .pa-lista .pa-linha > .pa-lado { grid-column: 1; grid-row: auto; margin-top: 10px; } }
+.pa-excluir { font: inherit; font-size: .74rem; text-transform: none; letter-spacing: 0; border: 1px solid #fecaca; background: #fff5f5; color: #b91c1c; border-radius: 8px; padding: 4px 10px; cursor: pointer; margin-right: 6px; }
+.pa-excluir:hover { background: #fee2e2; }
