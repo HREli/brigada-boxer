@@ -265,13 +265,13 @@ function infoPrazo(a, r, dataReuniao) {
   const orig = a.prazo_original || a.prazo;
   if (r.st === "Concluída") {
     const atraso = a.prazo && dataReuniao > a.prazo ? difDias(a.prazo, dataReuniao) : 0;
-    return `<span class="pa-data">${ddmm(a.prazo) || "—"}</span> <span class="pa-obs">concluída${atraso ? " · " + maisDias(atraso) : " no prazo"}</span>`;
+    return `<span class="pa-data">${ddmm(a.prazo) || "—"}</span> <span class="pa-obs">${atraso ? maisDias(atraso) : "no prazo"}</span>`;
   }
   const vale = r.np || a.prazo;
   if (!vale) return `<span class="pa-obs">sem prazo</span>`;
   const atrasada = vale < dataReuniao;
-  let h = `<span class="pa-data${atrasada ? " pa-late" : ""}">${ddmm(vale)}${atrasada ? " · atrasada" : ""}</span>`;
-  if (orig && orig !== vale) h += ` <span class="pa-obs">orig. ${ddmm(orig)} · ${maisDias(difDias(orig, vale))}</span>`;
+  let h = `<span class="pa-data${atrasada ? " pa-late" : ""}">${ddmm(vale)}</span>`;
+  if (orig && orig !== vale) h += ` <span class="pa-obs" title="Prazo original ${formatarDataBR(orig)}">${maisDias(difDias(orig, vale))}</span>`;
   return h;
 }
 
@@ -292,7 +292,7 @@ function renderRetorno() {
     ["mes", "Vencem em " + mes, ""],
   ];
   cont.innerHTML = `<div class="pa-wrap"><table class="pa-tab">
-    <colgroup><col style="width:30%"><col style="width:12%"><col style="width:23%"><col style="width:21%"><col style="width:14%"></colgroup>
+    <colgroup><col style="width:35%"><col style="width:12%"><col style="width:20%"><col style="width:20%"><col style="width:13%"></colgroup>
     <thead><tr><th>Ação</th><th>Responsável</th><th>Situação</th><th>Prazo</th><th>Status</th></tr></thead><tbody></tbody></table></div>`;
   const tbody = cont.querySelector("tbody");
   grupos.forEach(([g, titulo, cls]) => {
@@ -308,16 +308,20 @@ function renderRetorno() {
       const tr = document.createElement("tr");
       tr.className = "pa-linha";
       tr.dataset.retId = a.id;
-      tr.innerHTML = `<td class="pa-acao"><span class="pa-dot"></span><span class="pa-desc">${escHtml(a.descricao)}</span> <span class="pa-tag">${escHtml(o.txt)}</span></td>
-        <td class="pa-resp">${escHtml(a.responsavel || "a definir")}</td>
-        <td><input type="text" class="pa-sit" placeholder="Situação…" value="${escHtml(r.sit || "")}" /></td>
+      const nomeCurto = (n) => {
+        const p = String(n || "").trim().split(/\s+/);
+        return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || "a definir";
+      };
+      tr.innerHTML = `<td class="pa-acao" title="${escHtml(a.descricao)} (origem: ${escHtml(o.txt)})"><span class="pa-dot"></span>${escHtml(a.descricao)}</td>
+        <td class="pa-resp" title="${escHtml(a.responsavel || "")}">${escHtml(nomeCurto(a.responsavel))}</td>
+        <td><input type="text" class="pa-sit" placeholder="Situação…" value="${escHtml(r.sit || "")}" title="${escHtml(r.sit || "")}" /></td>
         <td class="pa-prazo"><span class="pa-info"></span> <a href="#" class="pa-remarcar">${a.prazo ? "remarcar" : "definir prazo"}</a>
           <input type="date" class="pa-np" value="${escHtml(r.np || "")}" title="Novo prazo" /></td>
         <td><select class="pa-st">${ST_ACAO.map((st) => `<option${st === r.st ? " selected" : ""}>${st}</option>`).join("")}</select></td>`;
       const np = tr.querySelector(".pa-np");
       const link = tr.querySelector(".pa-remarcar");
       const st = tr.querySelector(".pa-st");
-      if (!r.np) np.style.display = "none";
+      np.style.display = "none";
       const atualizar = () => {
         const v = st.value;
         if (v === "Concluída") np.value = "";
@@ -327,8 +331,10 @@ function renderRetorno() {
         tr.classList.toggle("pa-atr", atrasada);
         tr.classList.toggle("pa-pen", !atrasada && v === "Pendente");
         st.className = "pa-st " + (v === "Concluída" ? "c" : atrasada ? "l" : v === "Pendente" ? "p" : "a");
-        np.style.display = v !== "Concluída" && (np.value || np.dataset.aberto) ? "" : "none";
-        link.style.display = v === "Concluída" || np.style.display === "" ? "none" : "";
+        const editando = v !== "Concluída" && !!np.dataset.aberto;
+        np.style.display = editando ? "" : "none";
+        tr.querySelector(".pa-info").style.display = editando ? "none" : "";
+        link.style.display = v === "Concluída" || editando ? "none" : "";
         tr.querySelector(".pa-info").innerHTML = infoPrazo(a, { st: v, np: np.value }, dataReuniao);
       };
       link.addEventListener("click", (e) => {
@@ -343,9 +349,16 @@ function renderRetorno() {
         salvarRascunhoDepois();
       });
       np.addEventListener("change", () => {
+        delete np.dataset.aberto;
         atualizar();
         salvarRascunhoDepois();
       });
+      np.addEventListener("blur", () => {
+        delete np.dataset.aberto;
+        atualizar();
+      });
+      // clique na ação mostra o texto inteiro
+      tr.querySelector(".pa-acao").addEventListener("click", () => tr.classList.toggle("pa-aberta"));
       tbody.appendChild(tr);
       atualizar();
     });
