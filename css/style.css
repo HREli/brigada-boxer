@@ -1022,3 +1022,28 @@ html.na-portaria .topbar, html.na-portaria .container { display: none !important
 @media (max-width: 700px) { .pa-lista .pa-linha { grid-template-columns: 1fr; } .pa-lista .pa-linha > .pa-lado { grid-column: 1; grid-row: auto; margin-top: 10px; } }
 .pa-excluir { font: inherit; font-size: .74rem; text-transform: none; letter-spacing: 0; border: 1px solid #fecaca; background: #fff5f5; color: #b91c1c; border-radius: 8px; padding: 4px 10px; cursor: pointer; margin-right: 6px; }
 .pa-excluir:hover { background: #fee2e2; }
+
+/* 🔔 Lembretes */
+.btn-sino { position: relative; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 9px; padding: 8px 12px; font-size: 1rem; cursor: pointer; }
+.btn-sino:hover { background: rgba(255,255,255,.2); }
+.sino-n { position: absolute; top: -6px; right: -6px; background: #ef4444; color: #fff; font-size: .68rem; font-weight: 800; border-radius: 99px; min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; border: 2px solid #1f1f1f; }
+.painel-sino { display: none; position: fixed; z-index: 1200; width: 380px; max-width: calc(100vw - 16px); max-height: 70vh; overflow-y: auto; background: #fff; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.2); padding: 12px; }
+.painel-sino.aberto { display: block; }
+.sino-cab { font-weight: 700; font-size: .9rem; padding: 2px 4px 8px; border-bottom: 1px solid #eee; }
+.sino-vazio { font-size: .85rem; color: #15803d; padding: 14px 4px; }
+.sino-grp { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #6b7280; margin: 12px 4px 4px; }
+.sino-item { border-left: 4px solid #3b82f6; background: #f8fafc; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.sino-item.atr { border-left-color: #ef4444; } .sino-item.hj { border-left-color: #f59e0b; }
+.sino-txt { font-size: .84rem; line-height: 1.4; color: #111827; }
+.sino-com { font-size: .76rem; color: #4b5563; margin-top: 3px; }
+.sino-info { font-size: .74rem; color: #6b7280; margin-top: 4px; } .sino-item.atr .sino-info b { color: #b91c1c; }
+.sino-rodape { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #eee; margin-top: 10px; padding-top: 10px; font-size: .8rem; }
+.sino-rodape a { color: #b91c1c; font-weight: 600; text-decoration: none; }
+.sino-rodape button { font: inherit; font-size: .78rem; border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.tabela-lembretes { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.tabela-lembretes th { text-align: left; font-size: .7rem; text-transform: uppercase; color: #6b7280; padding: 6px; border-bottom: 1px solid #e5e7eb; }
+.tabela-lembretes td { padding: 6px; border-bottom: 1px solid #f0f1f3; }
+.tabela-lembretes .lb-email { width: 100%; }
+.aviso-lb { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; font-size: .8rem; margin-bottom: 8px; }
+.lb-email-prev { border: 1px solid #e5e7eb; border-radius: 8px; margin: 6px 0; padding: 6px 10px; font-size: .82rem; }
+.lb-email-prev iframe { width: 100%; height: 420px; border: 0; margin-top: 8px; }

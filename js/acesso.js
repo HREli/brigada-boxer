@@ -291,6 +291,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await new Promise((r) => setTimeout(r, 0));
   document.body.classList.toggle("leitura", !acesso.editor);
   montarBotaoAcesso();
+  if (acesso.editor) montarSino();
   aplicarLeitura();
   // Se a aba aberta por padrão é de edição (ex.: "Nova reunião"), abre a primeira aba de consulta
   if (!acesso.editor && document.querySelector(".tab-btn.active.oculto-leitura")) {
@@ -304,3 +305,132 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 });
+
+
+// =========================================================================
+// 🔔 Lembretes das ações (aviso no app + e-mail)
+// O sininho mostra as ações do líder que entrou: atrasadas, vencem hoje e nos próximos 7 dias.
+// =========================================================================
+const normNome = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+function casaNome(resp, nome) {
+  const r = normNome(resp).split(" ").filter(Boolean), n = normNome(nome).split(" ").filter(Boolean);
+  if (!r.length || !n.length) return false;
+  if (r.join(" ") === n.join(" ")) return true;
+  if (r[0] !== n[0]) return false;
+  if (r.length === 1) return true;
+  const ult = r[r.length - 1];
+  return n.slice(1).some((t) => t.startsWith(ult));
+}
+const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "-");
+const difD = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+
+async function montarSino() {
+  const top = document.querySelector(".topbar");
+  const btnAcesso = document.getElementById("btn-acesso");
+  if (!top || !btnAcesso || !acesso.nome) return;
+  const { data, error } = await supabaseClient.from("acoes").select("id, descricao, responsavel, prazo, prazo_original, status, situacao, data_conclusao").is("data_conclusao", null);
+  if (error) return console.error(error);
+  const hoje = hojeISOLocal();
+  const em7 = (() => { const d = new Date(hoje + "T00:00:00"); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10); })();
+  const minhas = (data || []).filter((a) => a.status !== "Concluída" && casaNome(a.responsavel, acesso.nome));
+  const atr = minhas.filter((a) => (a.prazo_original || a.prazo) && (a.prazo_original || a.prazo) < hoje);
+  const hj = minhas.filter((a) => !atr.includes(a) && a.prazo === hoje);
+  const sete = minhas.filter((a) => !atr.includes(a) && a.prazo > hoje && a.prazo <= em7);
+  const total = atr.length + hj.length + sete.length;
+
+  const btn = document.createElement("button");
+  btn.id = "btn-sino";
+  btn.className = "btn-sino";
+  btn.title = "Lembretes das suas ações";
+  btn.innerHTML = `🔔${total ? `<span class="sino-n">${total}</span>` : ""}`;
+  top.insertBefore(btn, btnAcesso);
+  btnAcesso.style.marginLeft = "10px";
+  btn.style.marginLeft = "auto";
+
+  const painel = document.createElement("div");
+  painel.id = "painel-sino";
+  painel.className = "painel-sino";
+  const item = (a, info, cls) => `<div class="sino-item ${cls}"><div class="sino-txt">📌 ${escHtml(a.descricao)}</div>${a.situacao ? `<div class="sino-com">💬 ${escHtml(a.situacao)}</div>` : ""}<div class="sino-info">${info}</div></div>`;
+  const bloco = (titulo, itens) => (itens.length ? `<div class="sino-grp">${titulo}</div>${itens.join("")}` : "");
+  painel.innerHTML = `<div class="sino-cab">🔔 Lembretes · ${escHtml(acesso.nome.split(" ")[0])}</div>
+    ${total ? "" : `<div class="sino-vazio">✅ Nenhuma ação sua atrasada ou vencendo nos próximos 7 dias.</div>`}
+    ${bloco("🚨 Em atraso", atr.map((a) => item(a, `<b>${difD(a.prazo_original || a.prazo, hoje)} dias de atraso</b> · prazo original ${dataBR(a.prazo_original || a.prazo)}${a.prazo_original && a.prazo !== a.prazo_original ? ` · novo prazo ${dataBR(a.prazo)}` : ""}`, "atr")))}
+    ${bloco("⏰ Vencem hoje", hj.map((a) => item(a, `Prazo: <b>${dataBR(a.prazo)}</b>`, "hj")))}
+    ${bloco("🔔 Próximos 7 dias", sete.map((a) => item(a, `Prazo: <b>${dataBR(a.prazo)}</b> · faltam ${difD(hoje, a.prazo)} dia(s)`, "sete")))}
+    <div class="sino-rodape"><a href="plano-acao.html">Abrir o Plano de Ação</a>${acesso.admin ? `<button type="button" id="btn-config-lembretes">✉️ Lembretes por e-mail</button>` : ""}</div>`;
+  document.body.appendChild(painel);
+  const posicionar = () => {
+    const r = btn.getBoundingClientRect();
+    painel.style.top = r.bottom + 8 + "px";
+    painel.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+  };
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    posicionar();
+    painel.classList.toggle("aberto");
+  });
+  document.addEventListener("click", (e) => {
+    if (!painel.contains(e.target) && e.target !== btn) painel.classList.remove("aberto");
+  });
+  const cfg = painel.querySelector("#btn-config-lembretes");
+  if (cfg) cfg.addEventListener("click", () => {
+    painel.classList.remove("aberto");
+    abrirConfigLembretes();
+  });
+}
+
+// Admin: e-mails dos líderes e prévia dos e-mails do dia
+async function abrirConfigLembretes() {
+  let m = document.getElementById("modal-lembretes");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "modal-lembretes";
+    m.className = "modal-backdrop";
+    document.body.appendChild(m);
+  }
+  m.style.display = "flex";
+  m.innerHTML = `<div class="modal" style="max-width:760px;"><div class="modal-header"><h3 style="margin:0;">✉️ Lembretes por e-mail</h3><button class="modal-close" data-fechar>✕</button></div><p class="small text-muted">Carregando…</p></div>`;
+  m.querySelector("[data-fechar]").onclick = () => (m.style.display = "none");
+  const [{ data: brig }, { data: cont }, { data: acoes }] = await Promise.all([
+    supabaseClient.from("brigadistas").select("id, nome, cargo, funcao").eq("ativo", true).order("nome"),
+    supabaseClient.from("brigadistas_contato").select("*"),
+    supabaseClient.from("acoes").select("responsavel, status, data_conclusao").is("data_conclusao", null),
+  ]);
+  const abertas = (acoes || []).filter((a) => a.status !== "Concluída" && a.responsavel);
+  const contDe = Object.fromEntries((cont || []).map((c) => [c.brigadista_id, c]));
+  const lider = (b) => b.cargo === "Coordenador" || b.cargo === "Líder de Área" || normNome(b.funcao).includes("LIDER");
+  const qtd = (b) => abertas.filter((a) => casaNome(a.responsavel, b.nome)).length;
+  const lista = (brig || []).filter((b) => lider(b) || qtd(b) > 0 || contDe[b.id]);
+  m.querySelector(".modal").innerHTML = `<div class="modal-header"><h3 style="margin:0;">✉️ Lembretes por e-mail</h3><button class="modal-close" data-fechar>✕</button></div>
+    <p class="small text-muted" style="margin-top:0;">Cada responsável recebe, num e-mail só por dia: ações <b>7 dias antes</b> do prazo, <b>no dia</b> do vencimento, <b>em atraso</b> (repete 1 vez por semana) e <b>prazo reprogramado</b>. Toda <b>segunda-feira</b> vai também o resumo da semana. Os e-mails ficam visíveis só para quem edita.</p>
+    <table class="tabela-lembretes"><thead><tr><th>Brigadista</th><th>Ações em aberto</th><th>E-mail</th><th>Recebe</th></tr></thead><tbody>
+    ${lista.map((b) => `<tr data-id="${b.id}"><td>${escHtml(b.nome)}</td><td style="text-align:center;">${qtd(b) || "—"}</td><td><input type="email" class="lb-email" placeholder="nome@boxersoldas.com.br" value="${escHtml((contDe[b.id] && contDe[b.id].email) || "")}" /></td><td style="text-align:center;"><input type="checkbox" class="lb-on" ${!contDe[b.id] || contDe[b.id].lembretes !== false ? "checked" : ""} /></td></tr>`).join("")}
+    </tbody></table>
+    <div class="row" style="margin-top:14px;justify-content:space-between;">
+      <button type="button" class="btn btn-secondary" id="lb-previa">👁️ Ver prévia dos e-mails de hoje</button>
+      <button type="button" class="btn btn-primary" id="lb-salvar">💾 Salvar e-mails</button>
+    </div>
+    <div id="lb-saida" style="margin-top:14px;"></div>`;
+  m.querySelector("[data-fechar]").onclick = () => (m.style.display = "none");
+  m.querySelector("#lb-salvar").onclick = async () => {
+    const linhas = [...m.querySelectorAll("tbody tr")].map((tr) => ({ brigadista_id: tr.dataset.id, email: tr.querySelector(".lb-email").value.trim() || null, lembretes: tr.querySelector(".lb-on").checked, updated_at: new Date().toISOString() }));
+    const invalido = linhas.find((l) => l.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(l.email));
+    if (invalido) return showToast("Confira o e-mail: " + invalido.email, "error");
+    const { error } = await supabaseClient.from("brigadistas_contato").upsert(linhas.filter((l) => l.email || contDe[l.brigadista_id]), { onConflict: "brigadista_id" });
+    if (error) return showToast("Erro ao salvar: " + error.message, "error");
+    showToast("E-mails salvos.", "success");
+  };
+  m.querySelector("#lb-previa").onclick = async () => {
+    const out = m.querySelector("#lb-saida");
+    out.innerHTML = '<p class="small text-muted">Montando a prévia…</p>';
+    const { data, error } = await supabaseClient.functions.invoke("lembretes", { body: { modo: "previa" } });
+    if (error) return (out.innerHTML = `<p class="small" style="color:#b91c1c;">Erro: ${escHtml(error.message)}</p>`);
+    const avisos = [];
+    if (!data.configurado) avisos.push("O envio automático ainda <b>não está ligado</b>: falta configurar o serviço de e-mail. A prévia já mostra o que seria enviado.");
+    if (data.sem_email.length) avisos.push(`Sem e-mail cadastrado (não recebem): <b>${data.sem_email.map(escHtml).join(", ")}</b>`);
+    if (data.sem_cadastro.length) avisos.push(`Responsáveis que não encontrei na lista de brigadistas: <b>${data.sem_cadastro.map(escHtml).join(", ")}</b>`);
+    out.innerHTML = `${avisos.map((a) => `<div class="aviso-lb">${a}</div>`).join("")}
+      <p class="small"><b>${data.emails.length}</b> e-mail(s) para ${dataBR(data.data)}${data.segunda ? " (segunda-feira: inclui o resumo da semana)" : ""}.</p>
+      ${data.emails.map((e) => `<details class="lb-email-prev"><summary><b>${escHtml(e.nome)}</b> ${e.para ? `· ${escHtml(e.para)}` : "· <span style='color:#b91c1c'>sem e-mail</span>"} — ${escHtml(e.assunto)}</summary><iframe sandbox srcdoc="${escHtml(e.html)}"></iframe></details>`).join("")}`;
+  };
+}
