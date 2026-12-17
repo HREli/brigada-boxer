@@ -347,9 +347,9 @@ function renderRetorno() {
           <label>📅 Novo prazo<input type="date" class="pa-np" value="${escHtml(r.np || "")}" /></label>
           <label class="pa-edit-com">💬 Comentário<input type="text" class="pa-sit" placeholder="Escreva um comentário (opcional)…" value="${escHtml(r.sit || "")}" /></label>
         </div>
-        <div class="pa-meta">
-          <span class="pa-chip pa-c-resp"></span><span class="pa-chip pa-c-prazo"></span><span class="pa-chip pa-c-atraso"></span>
-          <span class="pa-tag">${escHtml(o.txt)}</span><span class="pa-sp"></span>
+        <div class="pa-meta"><span class="pa-chip pa-c-resp"></span></div>
+        <div class="pa-lado">
+          <div class="pa-prazo-box"></div>
           <select class="pa-st">${["Pendente", "Em andamento", "Atrasada", "Concluída"].map((st) => `<option>${st}</option>`).join("")}</select>
         </div>`;
       const q = (sel) => card.querySelector(sel);
@@ -381,10 +381,20 @@ function renderRetorno() {
         const resp = respSel.value || "";
         q(".pa-c-resp").textContent = "👤 " + nomeCurto(resp);
         q(".pa-c-resp").title = resp;
-        q(".pa-c-prazo").innerHTML = !orig && !novo ? "📅 sem prazo" : novo ? `📅 ${orig ? `<s>${ddmm(orig)}</s> → ` : ""}${ddmm(novo)}` : `📅 ${ddmm(orig)}`;
         const at = diasAtraso(orig, novo, v, dataReuniao);
-        q(".pa-c-atraso").innerHTML = at ? `⏱ +${at} dias` : "";
-        q(".pa-c-atraso").style.display = at ? "" : "none";
+        const dm = (iso) => (iso ? formatarDataBR(iso) : "");
+        let pz;
+        if (!orig && !novo) pz = `<div class="pz-lbl">Prazo</div><div class="pz-data pz-vazio">sem prazo</div>`;
+        else if (novo && orig)
+          pz = `<div class="pz-linha"><span class="pz-lbl">Original</span><span class="pz-old">${dm(orig)}</span></div>
+            <div class="pz-linha"><span class="pz-lbl">Novo prazo</span><span class="pz-data">${dm(novo)}</span></div>`;
+        else pz = `<div class="pz-linha"><span class="pz-lbl">Prazo</span><span class="pz-data${v === "Atrasada" ? " pz-late" : ""}">${dm(novo || orig)}</span></div>`;
+        if (at) pz += `<div class="pz-atraso">⏱ ${at} dias de atraso</div>`;
+        else if (v !== "Concluída" && (novo || orig)) {
+          const f = difDias(dataReuniao, novo || orig);
+          if (f >= 0) pz += `<div class="pz-ok">${f === 0 ? "vence hoje" : `faltam ${f} dia(s)`}</div>`;
+        }
+        q(".pa-prazo-box").innerHTML = pz;
         atualizarFiltros();
       };
       const abrir = () => {
