@@ -66,6 +66,7 @@ async function carregarBrigadistas() {
   brigadistasAtivos = data || [];
   document.getElementById("lista-brigadistas").innerHTML = brigadistasAtivos.map((b) => `<option value="${escHtml(b.nome)}"></option>`).join("");
   document.querySelectorAll(".as-resp").forEach((sel) => preencherResp(sel, sel.value || sel.dataset.valor));
+  if (MODO_REUNIAO && document.querySelector("#retorno-plano .pa-linha")) renderRetorno();
   presencaNova = {};
   convidados().forEach((b) => (presencaNova[b.id] = { presente: true, justificativa: "" }));
   if (MODO_REUNIAO && rascunho && rascunho.presenca)
@@ -228,17 +229,19 @@ const difDias = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "
 function dadosRetorno() {
   const out = {};
   document.querySelectorAll("#retorno-plano .pa-linha").forEach((c) => {
-    const com = c.nextElementSibling;
-    out[c.dataset.retId] = { sit: com.querySelector(".pa-sit").value, st: c.querySelector(".pa-st").value, np: c.querySelector(".pa-np").value };
+    const v = (sel) => c.querySelector(sel).value;
+    out[c.dataset.retId] = { sit: v(".pa-sit"), st: v(".pa-st"), np: v(".pa-np"), desc: v(".pa-desc-ed"), resp: v(".pa-resp-ed"), po: v(".pa-orig-ed") };
   });
   return out;
 }
 
 // registros antigos guardavam { disc, dec, ok, np }
 function normalizarRet(r, a) {
-  if (!r) return { sit: a.situacao || "", st: a.andamento || "Em andamento", np: "" };
-  if (r.sit !== undefined || r.st !== undefined) return { sit: r.sit || "", st: r.st || a.andamento || "Em andamento", np: r.np || "" };
-  return { sit: [r.disc, r.dec].filter((x) => x && x.trim()).join(" — "), st: r.ok ? "Concluída" : a.andamento || "Em andamento", np: r.np || "" };
+  const base = { desc: a.descricao || "", resp: a.responsavel || "", po: a.prazo_original || a.prazo || "" };
+  if (!r) return { ...base, sit: a.situacao || "", st: a.andamento || "Em andamento", np: "" };
+  if (r.sit !== undefined || r.st !== undefined)
+    return { ...base, ...(r.desc !== undefined ? { desc: r.desc, resp: r.resp, po: r.po } : {}), sit: r.sit || "", st: r.st || a.andamento || "Em andamento", np: r.np || "" };
+  return { ...base, sit: [r.disc, r.dec].filter((x) => x && x.trim()).join(" — "), st: r.ok ? "Concluída" : a.andamento || "Em andamento", np: r.np || "" };
 }
 
 function retornoVisiveis() {
@@ -260,16 +263,25 @@ function origemAcao(a) {
 
 const ddmm = (iso) => (iso ? formatarDataBR(iso).slice(0, 5) : "");
 const prazoOriginal = (a) => a.prazo_original || a.prazo || null;
+// Prazo original e novo prazo em vigor (considerando o que foi editado na reunião)
+function prazosDe(a, d) {
+  const orig = (d && d.po) || prazoOriginal(a) || "";
+  const novo = (d && d.np) || (a.prazo && a.prazo !== prazoOriginal(a) ? a.prazo : "");
+  return { orig, novo: novo && novo !== orig ? novo : "" };
+}
 // Atrasada: o prazo ORIGINAL já passou e a ação não foi concluída (mesmo se reprogramada)
-const estaAtrasada = (a, st, dataReuniao) => st !== "Concluída" && !!prazoOriginal(a) && prazoOriginal(a) < dataReuniao;
+const estaAtrasada = (orig, st, dataReuniao) => st !== "Concluída" && !!orig && orig < dataReuniao;
 // Dias de atraso contados a partir do prazo original
-function diasAtraso(a, st, np, dataReuniao) {
-  const orig = prazoOriginal(a);
+function diasAtraso(orig, novo, st, dataReuniao) {
   if (!orig) return 0;
-  const novo = np || (a.prazo !== orig ? a.prazo : null);
   const fim = st === "Concluída" ? dataReuniao : novo && novo > dataReuniao ? novo : dataReuniao;
   return Math.max(0, difDias(orig, fim));
 }
+const nomeCurto = (n) => {
+  const p = String(n || "").trim().split(/\s+/);
+  return p.length > 1 && p[0] ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || "a definir";
+};
+let filtroPA = "Todas";
 
 function renderRetorno() {
   const box = document.getElementById("retorno-box");
@@ -287,100 +299,132 @@ function renderRetorno() {
     ["sem", "Sem prazo", ""],
     ["mes", "Vencem em " + mes, ""],
   ];
-  cont.innerHTML = `<div class="pa-wrap"><table class="pa-tab">
-    <colgroup><col style="width:42%"><col style="width:12%"><col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:13%"><col style="width:5%"></colgroup>
-    <thead><tr><th>Ação</th><th>Responsável</th><th>Prazo original</th><th>Novo prazo</th><th>Atraso</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>`;
-  const tbody = cont.querySelector("tbody");
-  const nomeCurto = (n) => {
-    const p = String(n || "").trim().split(/\s+/);
-    return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || "a definir";
+  const FILTROS = ["Todas", "Atrasada", "Pendente", "Em andamento", "Concluída"];
+  const ROT = { Todas: "Todas", Atrasada: "Atrasadas", Pendente: "Pendentes", "Em andamento": "Em andamento", "Concluída": "Concluídas" };
+  cont.innerHTML = `<div class="pa-filtros">${FILTROS.map((f) => `<button type="button" class="pa-f${f === filtroPA ? " on" : ""}${f === "Atrasada" ? " r" : ""}" data-f="${f}">${ROT[f]} <b>0</b></button>`).join("")}</div><div class="pa-lista"></div>`;
+  const listaEl = cont.querySelector(".pa-lista");
+  const atualizarFiltros = () => {
+    const cards = [...listaEl.querySelectorAll(".pa-linha")];
+    cont.querySelectorAll(".pa-f").forEach((b) => {
+      const f = b.dataset.f;
+      b.querySelector("b").textContent = f === "Todas" ? cards.length : cards.filter((c) => c.dataset.status === f).length;
+      b.classList.toggle("on", f === filtroPA);
+    });
+    cards.forEach((c) => (c.style.display = filtroPA === "Todas" || c.dataset.status === filtroPA ? "" : "none"));
+    listaEl.querySelectorAll(".pa-grp").forEach((g) => {
+      const vis = [...listaEl.querySelectorAll(`.pa-linha[data-grupo="${g.dataset.grupo}"]`)].some((c) => c.style.display !== "none");
+      g.style.display = vis ? "" : "none";
+    });
   };
+  cont.querySelectorAll(".pa-f").forEach((b) =>
+    b.addEventListener("click", () => {
+      filtroPA = b.dataset.f;
+      atualizarFiltros();
+    })
+  );
   grupos.forEach(([g, titulo, cls]) => {
     const itens = lista.filter((a) => grupoDe(a) === g);
     if (!itens.length) return;
-    const gr = document.createElement("tr");
-    gr.className = "pa-grp";
-    gr.innerHTML = `<td colspan="7"><span class="pa-grp-t ${cls}">${escHtml(titulo)} <span class="pa-grp-n">${itens.length}</span></span></td>`;
-    tbody.appendChild(gr);
+    const gr = document.createElement("div");
+    gr.className = "pa-grp " + cls;
+    gr.dataset.grupo = g;
+    gr.textContent = titulo;
+    listaEl.appendChild(gr);
     itens.forEach((a) => {
       const r = atuais[a.id] ? atuais[a.id] : normalizarRet(salvos[a.id], a);
       const o = origemAcao(a);
-      const orig = prazoOriginal(a);
-      const tr = document.createElement("tr");
-      tr.className = "pa-linha";
-      tr.dataset.retId = a.id;
-      tr.innerHTML = `<td class="pa-acao" title="Origem: ${escHtml(o.txt)}"><span class="pa-dot"></span>${escHtml(a.descricao)}</td>
-        <td class="pa-resp" title="${escHtml(a.responsavel || "")}">${escHtml(nomeCurto(a.responsavel))}</td>
-        <td class="pa-orig">${orig ? ddmm(orig) : "—"}</td>
-        <td class="pa-novo"><a href="#" class="pa-novo-txt" title="Clique para reprogramar"></a><input type="date" class="pa-np" value="${escHtml(r.np || "")}" /></td>
-        <td class="pa-atraso"></td>
-        <td><select class="pa-st">${["Pendente", "Em andamento", "Atrasada", "Concluída"].map((st) => `<option>${st}</option>`).join("")}</select></td>
-        <td><button type="button" class="pa-com-btn" title="">💬</button></td>`;
-      const com = document.createElement("tr");
-      com.className = "pa-com";
-      com.style.display = "none";
-      com.innerHTML = `<td colspan="7"><input type="text" class="pa-sit" placeholder="Comentário sobre esta ação (opcional)…" value="${escHtml(r.sit || "")}" /></td>`;
-      const np = tr.querySelector(".pa-np");
-      const txt = tr.querySelector(".pa-novo-txt");
-      const st = tr.querySelector(".pa-st");
-      const sit = com.querySelector(".pa-sit");
-      const btn = tr.querySelector(".pa-com-btn");
+      const card = document.createElement("div");
+      card.className = "pa-linha";
+      card.dataset.retId = a.id;
+      card.dataset.grupo = g;
+      card.innerHTML = `<div class="pa-edit-lbl">✏️ Editando esta ação <button type="button" class="pa-fechar">Concluir edição</button></div>
+        <div class="pa-txt"></div>
+        <textarea class="pa-desc-ed" rows="2">${escHtml(r.desc)}</textarea>
+        <div class="pa-com-view"></div>
+        <div class="pa-edit">
+          <label>👤 Responsável<select class="pa-resp-ed"></select></label>
+          <label>📅 Prazo original<input type="date" class="pa-orig-ed" value="${escHtml(r.po || "")}" /></label>
+          <label>📅 Novo prazo<input type="date" class="pa-np" value="${escHtml(r.np || "")}" /></label>
+          <label class="pa-edit-com">💬 Comentário<input type="text" class="pa-sit" placeholder="Escreva um comentário (opcional)…" value="${escHtml(r.sit || "")}" /></label>
+        </div>
+        <div class="pa-meta">
+          <span class="pa-chip pa-c-resp"></span><span class="pa-chip pa-c-prazo"></span><span class="pa-chip pa-c-atraso"></span>
+          <span class="pa-tag">${escHtml(o.txt)}</span><span class="pa-sp"></span>
+          <select class="pa-st">${["Pendente", "Em andamento", "Atrasada", "Concluída"].map((st) => `<option>${st}</option>`).join("")}</select>
+        </div>`;
+      const q = (sel) => card.querySelector(sel);
+      const st = q(".pa-st");
+      const respSel = q(".pa-resp-ed");
+      const preencherResponsaveis = () => {
+        const atual = respSel.value || r.resp || "";
+        const nomes = brigadistasAtivos.map((b) => b.nome);
+        if (atual && !nomes.includes(atual)) nomes.unshift(atual);
+        respSel.innerHTML = `<option value="">a definir</option>` + nomes.map((n) => `<option${n === atual ? " selected" : ""}>${escHtml(n)}</option>`).join("");
+      };
+      preencherResponsaveis();
       let escolhido = r.st === "Atrasada" ? a.andamento || "Em andamento" : r.st || "Em andamento";
       const atualizar = () => {
-        if (escolhido === "Concluída") np.value = "";
-        const atrasada = estaAtrasada(a, escolhido, dataReuniao);
-        // a opção "Atrasada" só aparece quando o prazo original já passou
+        if (escolhido === "Concluída") q(".pa-np").value = "";
+        const d = { po: q(".pa-orig-ed").value, np: q(".pa-np").value };
+        const { orig, novo } = prazosDe(a, d);
+        const atrasada = estaAtrasada(orig, escolhido, dataReuniao);
         st.querySelector("option:nth-child(3)").hidden = !atrasada;
         st.value = escolhido === "Concluída" ? "Concluída" : atrasada ? "Atrasada" : escolhido;
         const v = st.value;
-        tr.classList.toggle("pa-ok", v === "Concluída");
-        tr.classList.toggle("pa-atr", v === "Atrasada");
-        tr.classList.toggle("pa-pen", v === "Pendente");
-        st.className = "pa-st " + (v === "Concluída" ? "c" : v === "Atrasada" ? "l" : v === "Pendente" ? "p" : "a");
-        const novo = np.value || (a.prazo && a.prazo !== orig ? a.prazo : "");
-        const editando = !!np.dataset.aberto && v !== "Concluída";
-        np.style.display = editando ? "" : "none";
-        txt.style.display = editando ? "none" : "";
-        txt.textContent = novo ? ddmm(novo) : v === "Concluída" ? "—" : orig ? "reprogramar" : "definir prazo";
-        txt.classList.toggle("vazio", !novo);
-        tr.querySelector(".pa-orig").classList.toggle("riscado", !!(novo && orig && novo !== orig));
-        const at = diasAtraso(a, v, np.value, dataReuniao);
-        tr.querySelector(".pa-atraso").innerHTML = at ? `<b class="pa-delay">+${at} dias</b>` : `<span class="pa-obs">—</span>`;
-        btn.classList.toggle("on", !!sit.value.trim());
-        btn.title = sit.value.trim() || "Escrever um comentário";
+        card.dataset.status = v;
+        card.className = "pa-linha" + (card.classList.contains("editando") ? " editando" : "") + " " + ({ Concluída: "pa-ok", Atrasada: "pa-atr", Pendente: "pa-pen" }[v] || "pa-and");
+        st.className = "pa-st " + ({ Concluída: "c", Atrasada: "l", Pendente: "p" }[v] || "a");
+        q(".pa-txt").textContent = q(".pa-desc-ed").value.trim() || a.descricao;
+        const sit = q(".pa-sit").value.trim();
+        q(".pa-com-view").innerHTML = sit ? `💬 <b>Comentário:</b> ${escHtml(sit)}` : "";
+        q(".pa-com-view").style.display = sit ? "" : "none";
+        const resp = respSel.value || "";
+        q(".pa-c-resp").textContent = "👤 " + nomeCurto(resp);
+        q(".pa-c-resp").title = resp;
+        q(".pa-c-prazo").innerHTML = !orig && !novo ? "📅 sem prazo" : novo ? `📅 ${orig ? `<s>${ddmm(orig)}</s> → ` : ""}${ddmm(novo)}` : `📅 ${ddmm(orig)}`;
+        const at = diasAtraso(orig, novo, v, dataReuniao);
+        q(".pa-c-atraso").innerHTML = at ? `⏱ +${at} dias` : "";
+        q(".pa-c-atraso").style.display = at ? "" : "none";
+        atualizarFiltros();
       };
-      txt.addEventListener("click", (e) => {
-        e.preventDefault();
-        if (st.value === "Concluída") return;
-        np.dataset.aberto = "1";
+      const abrir = () => {
+        if (card.classList.contains("editando")) return;
+        listaEl.querySelectorAll(".pa-linha.editando").forEach((c) => c.classList.remove("editando"));
+        card.classList.add("editando");
+        const ta = q(".pa-desc-ed");
+        ta.style.height = "auto";
+        ta.style.height = ta.scrollHeight + 4 + "px";
+        ta.focus();
+      };
+      card.addEventListener("click", (e) => {
+        if (e.target.closest(".pa-st, .pa-fechar, .pa-edit, .pa-desc-ed")) return;
+        abrir();
+      });
+      q(".pa-fechar").addEventListener("click", (e) => {
+        e.stopPropagation();
+        card.classList.remove("editando");
         atualizar();
-        np.focus();
-        try { np.showPicker(); } catch (er) {}
       });
       st.addEventListener("change", () => {
         if (st.value !== "Atrasada") escolhido = st.value;
         atualizar();
         salvarRascunhoDepois();
       });
-      np.addEventListener("change", () => {
-        delete np.dataset.aberto;
-        atualizar();
-        salvarRascunhoDepois();
-      });
-      np.addEventListener("blur", () => {
-        delete np.dataset.aberto;
-        atualizar();
-      });
-      btn.addEventListener("click", () => {
-        com.style.display = com.style.display === "none" ? "" : "none";
-        if (com.style.display === "") sit.focus();
-      });
-      sit.addEventListener("input", atualizar);
-      tbody.appendChild(tr);
-      tbody.appendChild(com);
+      card.querySelectorAll(".pa-edit input, .pa-edit select, .pa-desc-ed").forEach((el) =>
+        el.addEventListener(el.tagName === "SELECT" || el.type === "date" ? "change" : "input", () => {
+          if (el.classList.contains("pa-desc-ed")) {
+            el.style.height = "auto";
+            el.style.height = el.scrollHeight + 4 + "px";
+          }
+          atualizar();
+          salvarRascunhoDepois();
+        })
+      );
+      listaEl.appendChild(card);
       atualizar();
     });
   });
+  atualizarFiltros();
   renumerar();
 }
 
@@ -390,13 +434,12 @@ function blocoRetornoTexto(n0) {
   let n = n0;
   const linhas = retornoVisiveis().map((a) => {
     const d = dados[a.id] || {};
-    const orig = prazoOriginal(a);
-    const novo = d.np || (a.prazo && a.prazo !== orig ? a.prazo : "");
+    const { orig, novo } = prazosDe(a, d);
     let prazo = orig ? `Prazo original: ${formatarDataBR(orig)}` : "Sem prazo";
     if (novo && d.st !== "Concluída") prazo = orig ? `${prazo} · Novo prazo: ${formatarDataBR(novo)}` : `Prazo definido: ${formatarDataBR(novo)}`;
-    const at = diasAtraso(a, d.st, d.np, dataReuniao);
+    const at = diasAtraso(orig, novo, d.st, dataReuniao);
     if (at) prazo += ` · Atraso: ${at} dias`;
-    let s = `${++n}. ${a.descricao} — Responsável: ${a.responsavel || "a definir"}\n   Status: ${d.st || "Em andamento"} · ${prazo}`;
+    let s = `${++n}. ${(d.desc || a.descricao).trim()} — Responsável: ${d.resp || a.responsavel || "a definir"}\n   Status: ${d.st || "Em andamento"} · ${prazo}`;
     if ((d.sit || "").trim()) s += `\n   Comentário: ${d.sit.trim().split("\n").join("\n      ")}`;
     return s;
   });
@@ -412,17 +455,24 @@ async function aplicarRetorno(dataReuniao, ataId) {
     const d = dados[a.id];
     if (!d) continue;
     const campos = { situacao: (d.sit || "").trim() || null };
+    const desc = (d.desc || "").trim();
+    if (desc && desc !== a.descricao) campos.descricao = desc;
+    if ((d.resp || "") !== (a.responsavel || "")) campos.responsavel = d.resp || null;
+    const { orig, novo } = prazosDe(a, d);
+    if (orig || novo) {
+      campos.prazo = novo && d.st !== "Concluída" ? novo : orig || novo;
+      campos.prazo_original = novo && orig && d.st !== "Concluída" ? orig : a.prazo_original && !d.po ? a.prazo_original : null;
+      if (d.st === "Concluída" && a.prazo_original) {
+        // concluída: mantém o registro do prazo original e do último prazo combinado
+        campos.prazo = a.prazo;
+        campos.prazo_original = orig;
+      }
+    }
     if (d.st === "Concluída") Object.assign(campos, { data_conclusao: dataReuniao, status: "Concluída" });
     else {
       campos.andamento = d.st === "Pendente" || d.st === "Em andamento" ? d.st : a.andamento || "Em andamento";
-      let prazo = a.prazo;
-      if (d.np && d.np !== a.prazo) {
-        if (a.prazo) campos.prazo_original = a.prazo_original || a.prazo;
-        campos.prazo = prazo = d.np;
-      }
       const antesOk = antes[a.id] && (antes[a.id].ok || antes[a.id].st === "Concluída");
       if (antesOk || a.data_conclusao) campos.data_conclusao = null;
-      const orig = campos.prazo_original || a.prazo_original || prazo;
       campos.status = orig && orig < hoje ? "Atrasada" : "Em andamento";
     }
     if (ataId && a.encaminhamento === "Ação Geral" && !a.ata_geral_id) campos.ata_geral_id = ataId;
@@ -1158,7 +1208,7 @@ function temRegistro() {
     const d = dadosAssunto(c);
     return d.disc.trim() || d.dec.trim() || d.acoes.length;
   });
-  const ret = Object.values(dadosRetorno()).some((d) => (d.sit || "").trim() || d.np || d.st === "Concluída");
+  const ret = document.querySelector("#retorno-plano .pa-linha") !== null;
   return algum || ret || assuntosNovosPreenchidos().length > 0 || !!document.getElementById("ata-obs").value.trim();
 }
 
