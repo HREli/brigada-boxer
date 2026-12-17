@@ -969,3 +969,4 @@ html.na-portaria .topbar, html.na-portaria .container { display: none !important
 .pa-tab td.pa-acao { white-space: normal; overflow: visible; text-overflow: clip; cursor: default; line-height: 1.35; padding-left: 24px; text-indent: -16px; }
 .pa-tab td { padding-top: 8px; padding-bottom: 8px; height: auto; }
 .pa-tab td:last-child { overflow: visible; text-overflow: clip; padding-left: 0; padding-right: 0; text-align: center; }
+.pa-tab tr.pa-grp td, .pa-tab tr.pa-com td { text-align: left; }

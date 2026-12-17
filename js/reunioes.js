@@ -248,7 +248,7 @@ function retornoVisiveis() {
   const comCartao = new Set([...document.querySelectorAll("#ordem-dia .assunto")].map((c) => c.dataset.id));
   return retornoAcoes
     .filter((a) => !comCartao.has(a.id) && (editId || !a.prazo || a.prazo <= limite))
-    .sort((a, b) => (a.prazo || "").localeCompare(b.prazo || "") || ordemTema(a.tema) - ordemTema(b.tema));
+    .sort((a, b) => (a.prazo_original || a.prazo || "").localeCompare(b.prazo_original || b.prazo || "") || ordemTema(a.tema) - ordemTema(b.tema));
 }
 
 function origemAcao(a) {
