@@ -964,3 +964,8 @@ html.na-portaria .topbar, html.na-portaria .container { display: none !important
 .pa-com td { padding: 0 10px 10px 26px !important; height: auto !important; border-bottom: 1px solid #f0f1f3; }
 .pa-com .pa-sit { height: 34px; }
 .pa-tab select option[hidden] { display: none; }
+
+/* Ação sempre com o texto inteiro (leitura rápida na reunião) */
+.pa-tab td.pa-acao { white-space: normal; overflow: visible; text-overflow: clip; cursor: default; line-height: 1.35; padding-left: 24px; text-indent: -16px; }
+.pa-tab td { padding-top: 8px; padding-bottom: 8px; height: auto; }
+.pa-tab td:last-child { overflow: visible; text-overflow: clip; padding-left: 0; padding-right: 0; text-align: center; }

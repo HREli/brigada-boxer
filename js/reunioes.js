@@ -288,7 +288,7 @@ function renderRetorno() {
     ["mes", "Vencem em " + mes, ""],
   ];
   cont.innerHTML = `<div class="pa-wrap"><table class="pa-tab">
-    <colgroup><col style="width:35%"><col style="width:13%"><col style="width:11%"><col style="width:12%"><col style="width:9%"><col style="width:15%"><col style="width:5%"></colgroup>
+    <colgroup><col style="width:42%"><col style="width:12%"><col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:13%"><col style="width:5%"></colgroup>
     <thead><tr><th>Ação</th><th>Responsável</th><th>Prazo original</th><th>Novo prazo</th><th>Atraso</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>`;
   const tbody = cont.querySelector("tbody");
   const nomeCurto = (n) => {
@@ -309,7 +309,7 @@ function renderRetorno() {
       const tr = document.createElement("tr");
       tr.className = "pa-linha";
       tr.dataset.retId = a.id;
-      tr.innerHTML = `<td class="pa-acao" title="${escHtml(a.descricao)} (origem: ${escHtml(o.txt)})"><span class="pa-dot"></span>${escHtml(a.descricao)}</td>
+      tr.innerHTML = `<td class="pa-acao" title="Origem: ${escHtml(o.txt)}"><span class="pa-dot"></span>${escHtml(a.descricao)}</td>
         <td class="pa-resp" title="${escHtml(a.responsavel || "")}">${escHtml(nomeCurto(a.responsavel))}</td>
         <td class="pa-orig">${orig ? ddmm(orig) : "—"}</td>
         <td class="pa-novo"><a href="#" class="pa-novo-txt" title="Clique para reprogramar"></a><input type="date" class="pa-np" value="${escHtml(r.np || "")}" /></td>
@@ -376,8 +376,6 @@ function renderRetorno() {
         if (com.style.display === "") sit.focus();
       });
       sit.addEventListener("input", atualizar);
-      // clique na ação mostra o texto inteiro
-      tr.querySelector(".pa-acao").addEventListener("click", () => tr.classList.toggle("pa-aberta"));
       tbody.appendChild(tr);
       tbody.appendChild(com);
       atualizar();
